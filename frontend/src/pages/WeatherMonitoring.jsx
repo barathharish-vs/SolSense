@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
-import { weatherData } from '../data/weatherData';
+import { demoData } from '../data/demoData';
 
 export default function WeatherMonitoring() {
   const [activeRange, setActiveRange] = useState('7D');
-  const { current, trend7Days } = weatherData;
+  const current = demoData.weather;
+  const trend7Days = current.trend7Days;
 
   return (
     <div className="flex flex-col w-full pb-16 space-y-space-xl">
       {/* Top Banner / Weather Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-lg">
-        {/* Main Current Weather Card (2 cols) */}
         <div className="lg:col-span-2 bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between relative overflow-hidden shadow-sm border border-surface-container-high/60">
           <div className="absolute top-0 right-0 w-64 h-64 bg-primary-fixed/20 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16"></div>
 
           <div className="flex justify-between items-start mb-space-lg relative z-10">
             <div>
               <span className="text-label-sm font-label-sm tracking-wider uppercase text-on-surface-variant">
-                Live Telemetry • Station Alpha
+                DEMO MODE • {demoData.plant.shortName}
               </span>
               <h2 className="text-headline-lg font-headline-lg text-on-surface mt-space-xs">
                 {current.condition}
@@ -105,13 +105,12 @@ export default function WeatherMonitoring() {
 
       {/* Historical Trends & Correlation Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-space-lg">
-        {/* Main Chart Widget (7 days Irradiance vs Temperature) */}
         <div className="lg:col-span-2 bg-surface-container-low rounded-xl p-space-lg shadow-sm border border-surface-container-high/60 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-space-lg gap-space-md">
             <div>
               <h3 className="text-headline-md font-headline-md text-on-surface">Historical Weather Trends</h3>
               <p className="text-body-sm font-body-sm text-on-surface-variant">
-                Solar Irradiance (W/m²) vs Ambient Temperature (°C) — Past 7 Days
+                Solar Irradiance (W/m²) vs Ambient Temperature (°C) — Past {activeRange}
               </p>
             </div>
             <div className="flex gap-space-xs bg-surface-container p-space-xs rounded-xl">
@@ -131,7 +130,6 @@ export default function WeatherMonitoring() {
             </div>
           </div>
 
-          {/* SVG Trend Mockup */}
           <div className="w-full h-64 flex flex-col justify-between relative my-space-md">
             <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20">
               <div className="border-b border-outline w-full"></div>

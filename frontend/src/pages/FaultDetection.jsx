@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { faultDetectionData } from '../data/faultData';
+import { demoData } from '../data/demoData';
 
 export default function FaultDetection() {
   const [filterSeverity, setFilterSeverity] = useState('all');
-  const [anomalyList, setAnomalyList] = useState(faultDetectionData.anomalies);
+  const [anomalyList, setAnomalyList] = useState(demoData.faults.anomalies);
 
   const filteredAnomalies = anomalyList.filter((a) => {
     if (filterSeverity === 'all') return true;
@@ -37,10 +37,10 @@ export default function FaultDetection() {
             </div>
             <div className="flex items-baseline gap-space-md">
               <h2 className="text-headline-lg font-headline-lg text-on-surface">
-                {faultDetectionData.healthScore}
+                {demoData.faults.healthScore}
               </h2>
               <span className="text-body-sm text-primary font-medium flex items-center">
-                {faultDetectionData.healthDelta}
+                {demoData.faults.healthDelta}
               </span>
             </div>
           </div>
@@ -49,8 +49,8 @@ export default function FaultDetection() {
               <div className="bg-primary h-full rounded-full" style={{ width: '98.4%' }}></div>
             </div>
             <div className="flex justify-between items-center mt-space-sm text-body-sm text-on-surface-variant">
-              <span>Active Strings: {faultDetectionData.activeStrings}</span>
-              <span>{faultDetectionData.aiEngine}</span>
+              <span>Active Strings: {demoData.faults.activeStrings}</span>
+              <span>{demoData.faults.aiEngine}</span>
             </div>
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function FaultDetection() {
             </div>
             <div>
               <div className="text-headline-md font-headline-md text-on-surface">
-                {faultDetectionData.criticalCount} Units
+                {demoData.faults.criticalCount} Units
               </div>
               <span className="text-body-sm text-on-surface-variant">Immediate action required</span>
             </div>
@@ -77,7 +77,7 @@ export default function FaultDetection() {
             </div>
             <div>
               <div className="text-headline-md font-headline-md text-on-surface">
-                {faultDetectionData.warningCount} Strings
+                {demoData.faults.warningCount} Strings
               </div>
               <span className="text-body-sm text-on-surface-variant">Scheduled inspection</span>
             </div>
@@ -90,7 +90,7 @@ export default function FaultDetection() {
             </div>
             <div>
               <div className="text-headline-md font-headline-md text-on-surface">
-                {faultDetectionData.aiConfidence}
+                {demoData.faults.aiConfidence}
               </div>
               <span className="text-body-sm text-on-surface-variant">High telemetry accuracy</span>
             </div>
@@ -98,11 +98,11 @@ export default function FaultDetection() {
         </div>
       </div>
 
-      {/* Disclaimer Banner (Matches Stitch fault_detection_solsense) */}
+      {/* Disclaimer Banner */}
       <div className="bg-secondary-container/60 px-space-lg py-space-md rounded-xl flex items-center gap-space-md text-on-secondary-container border border-secondary-container">
         <span className="material-symbols-outlined text-primary shrink-0">info</span>
         <p className="text-body-md font-body-md">
-          <strong>Note:</strong> AI diagnostics indicate possible performance abnormalities, not confirmed physical diagnoses. Please cross-reference with site logs prior to dispatching maintenance crews.
+          <strong>DEMO MODE:</strong> Simulated AI diagnostics for UI demonstration. Please cross-reference with site logs prior to dispatching maintenance crews.
         </p>
       </div>
 
@@ -111,7 +111,7 @@ export default function FaultDetection() {
         <div>
           <h3 className="text-headline-md font-headline-md text-on-surface">Detected Anomalies</h3>
           <p className="text-body-md text-on-surface-variant">
-            Real-time telemetry variance analysis across all active solar arrays.
+            Demonstration telemetry variance analysis across {demoData.plant.shortName}.
           </p>
         </div>
         <div className="flex items-center gap-space-xs bg-surface-container p-space-xs rounded-xl">

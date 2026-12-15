@@ -1,22 +1,21 @@
 import React, { useState } from 'react';
-import { analyticsData } from '../data/analyticsData';
+import { demoData } from '../data/demoData';
 
 export default function AnalyticsReports() {
   const [activePeriod, setActivePeriod] = useState('daily');
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  const currentPeriodData = analyticsData[activePeriod] || analyticsData.daily;
+  const currentPeriodData = demoData.analytics[activePeriod] || demoData.analytics.daily;
 
   const handleDownload = (format) => {
     setDropdownOpen(false);
-    alert(`Generating simulated ${format.toUpperCase()} SolSense Performance Report...`);
+    alert(`Demo Report: Generating ${format.toUpperCase()} SolSense Performance Report...`);
   };
 
   return (
     <div className="flex flex-col w-full pb-16 space-y-space-xl">
       {/* Top bar with tabs & actions */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-space-md">
-        {/* Period tabs */}
         <div className="flex items-center gap-space-sm bg-surface-container-low p-space-xs rounded-xl border border-surface-container-high/60">
           {['daily', 'weekly', 'monthly', 'yearly'].map((period) => (
             <button
@@ -33,7 +32,6 @@ export default function AnalyticsReports() {
           ))}
         </div>
 
-        {/* Export dropdown */}
         <div className="flex items-center gap-space-md relative">
           <button
             onClick={() => setDropdownOpen(!dropdownOpen)}
@@ -45,7 +43,7 @@ export default function AnalyticsReports() {
           </button>
 
           {dropdownOpen && (
-            <div className="absolute right-0 top-12 w-48 bg-surface-container-lowest rounded-xl shadow-xl z-50 p-space-xs flex flex-col gap-space-xs border border-surface-container-high animate-in fade-in">
+            <div className="absolute right-0 top-12 w-48 bg-surface-container-lowest rounded-xl shadow-xl z-50 p-space-xs flex flex-col gap-space-xs border border-surface-container-high">
               <button
                 onClick={() => handleDownload('pdf')}
                 className="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-body-md text-on-surface hover:bg-surface-container-low transition-all text-left"
@@ -72,9 +70,8 @@ export default function AnalyticsReports() {
         </div>
       </div>
 
-      {/* Summary Metrics Grid (3 columns) */}
+      {/* Summary Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-space-lg">
-        {/* Total Generation */}
         <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-surface-container-low relative overflow-hidden group">
           <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-primary/5 rounded-full group-hover:scale-125 transition-transform duration-500"></div>
           <div className="flex items-center justify-between mb-space-md">
@@ -92,7 +89,6 @@ export default function AnalyticsReports() {
           </div>
         </div>
 
-        {/* CO2 Offset */}
         <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-surface-container-low relative overflow-hidden group">
           <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-tertiary/5 rounded-full group-hover:scale-125 transition-transform duration-500"></div>
           <div className="flex items-center justify-between mb-space-md">
@@ -110,7 +106,6 @@ export default function AnalyticsReports() {
           </div>
         </div>
 
-        {/* Peak Efficiency */}
         <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-surface-container-low relative overflow-hidden group">
           <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-primary/5 rounded-full group-hover:scale-125 transition-transform duration-500"></div>
           <div className="flex items-center justify-between mb-space-md">
@@ -135,7 +130,7 @@ export default function AnalyticsReports() {
           <div>
             <h3 className="text-headline-sm font-headline-sm text-on-surface">Generation Breakdown</h3>
             <p className="text-body-sm text-on-surface-variant">
-              Periodical photovoltaic yield compared to baseline capacity model
+              Periodical photovoltaic yield compared to baseline capacity model (DEMO MODE)
             </p>
           </div>
           <div className="flex items-center gap-space-md text-label-sm">
@@ -150,7 +145,6 @@ export default function AnalyticsReports() {
           </div>
         </div>
 
-        {/* SVG Bar Chart Visualization */}
         <div className="w-full h-64 flex items-end justify-around gap-2 pt-8 pb-4 border-b border-surface-container">
           {currentPeriodData.chartData.map((bar, idx) => (
             <div key={idx} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
@@ -158,16 +152,14 @@ export default function AnalyticsReports() {
                 {bar.generation} MWh
               </div>
               <div className="w-full max-w-[48px] flex items-end gap-1.5 h-44 justify-center">
-                {/* Actual Bar */}
                 <div
                   className="w-1/2 bg-primary rounded-t-md hover:bg-surface-tint transition-all"
-                  style={{ height: `${Math.min(100, (bar.generation / 160) * 100)}%` }}
+                  style={{ height: `${Math.min(100, (bar.generation / Math.max(...currentPeriodData.chartData.map((b) => b.generation))) * 100)}%` }}
                   title={`Actual: ${bar.generation}`}
                 ></div>
-                {/* Target Bar */}
                 <div
                   className="w-1/2 bg-secondary-container rounded-t-md hover:bg-secondary transition-all"
-                  style={{ height: `${Math.min(100, (bar.target / 160) * 100)}%` }}
+                  style={{ height: `${Math.min(100, (bar.target / Math.max(...currentPeriodData.chartData.map((b) => b.generation))) * 100)}%` }}
                   title={`Target: ${bar.target}`}
                 ></div>
               </div>
@@ -177,7 +169,7 @@ export default function AnalyticsReports() {
         </div>
 
         <div className="mt-space-md flex flex-col sm:flex-row justify-between items-center text-body-sm text-on-surface-variant gap-2">
-          <span>Yield metrics aggregated from inverters 1 through 6.</span>
+          <span>Yield metrics aggregated from inverters 1 through 6 ({demoData.plant.shortName}).</span>
           <span className="text-primary font-medium">Net Solar Plant Yield: +9.4% Year-to-date</span>
         </div>
       </div>

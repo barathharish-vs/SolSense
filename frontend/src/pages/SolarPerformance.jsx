@@ -1,11 +1,11 @@
 import React from 'react';
-import { solarPerformanceData } from '../data/performanceData';
+import { demoData } from '../data/demoData';
 
 export default function SolarPerformance() {
-  const { summary, strings } = solarPerformanceData;
+  const { summary, strings } = demoData.solarPerformance;
 
   const handleExport = () => {
-    alert('Simulated Telemetry Export: solsense_telemetry_oct24.csv');
+    alert('Demo Telemetry Export: solsense_demo_telemetry_oct24.csv');
   };
 
   return (
@@ -14,14 +14,14 @@ export default function SolarPerformance() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
         <div>
           <span className="text-label-sm font-label-sm uppercase tracking-wider text-primary mb-space-xs block">
-            Telemetry &amp; Generation
+            DEMO MODE • {demoData.plant.shortName}
           </span>
           <h1 className="text-headline-lg font-headline-lg text-on-surface">Solar Performance Matrix</h1>
         </div>
         <div className="flex items-center gap-space-md">
           <div className="flex items-center gap-space-xs bg-surface-container-low px-space-md py-space-sm rounded-xl border border-surface-container-high/60">
             <span className="material-symbols-outlined text-[18px] text-primary">calendar_today</span>
-            <span className="text-body-md text-on-surface font-label-md">Today, Oct 24, 2024</span>
+            <span className="text-body-md text-on-surface font-label-md">{demoData.plant.dateFormatted}</span>
           </div>
           <button
             onClick={handleExport}
@@ -35,7 +35,6 @@ export default function SolarPerformance() {
 
       {/* Bento Metric Cards (5 Columns on Desktop) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-space-md">
-        {/* DC Voltage */}
         <div className="bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60">
           <div className="flex items-center justify-between mb-space-md">
             <span className="text-label-md font-label-md text-on-surface-variant">DC Voltage</span>
@@ -44,9 +43,7 @@ export default function SolarPerformance() {
             </span>
           </div>
           <div>
-            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">
-              {summary.dcVoltage}
-            </div>
+            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">{summary.dcVoltage}</div>
             <div className="flex items-center gap-space-xs text-label-sm text-primary">
               <span className="material-symbols-outlined text-[14px]">trending_up</span>
               <span>{summary.dcVoltageDelta}</span>
@@ -54,7 +51,6 @@ export default function SolarPerformance() {
           </div>
         </div>
 
-        {/* String Current */}
         <div className="bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60">
           <div className="flex items-center justify-between mb-space-md">
             <span className="text-label-md font-label-md text-on-surface-variant">String Current</span>
@@ -63,9 +59,7 @@ export default function SolarPerformance() {
             </span>
           </div>
           <div>
-            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">
-              {summary.stringCurrent}
-            </div>
+            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">{summary.stringCurrent}</div>
             <div className="flex items-center gap-space-xs text-label-sm text-primary">
               <span className="material-symbols-outlined text-[14px]">check_circle</span>
               <span>{summary.stringCurrentStatus}</span>
@@ -73,7 +67,6 @@ export default function SolarPerformance() {
           </div>
         </div>
 
-        {/* Actual Power */}
         <div className="bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60">
           <div className="flex items-center justify-between mb-space-md">
             <span className="text-label-md font-label-md text-on-surface-variant">Actual Power</span>
@@ -82,9 +75,7 @@ export default function SolarPerformance() {
             </span>
           </div>
           <div>
-            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">
-              {summary.actualPower}
-            </div>
+            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">{summary.actualPower}</div>
             <div className="flex items-center gap-space-xs text-label-sm text-primary">
               <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
               <span>{summary.actualPowerDelta}</span>
@@ -92,7 +83,6 @@ export default function SolarPerformance() {
           </div>
         </div>
 
-        {/* Predicted Power */}
         <div className="bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60">
           <div className="flex items-center justify-between mb-space-md">
             <span className="text-label-md font-label-md text-on-surface-variant">Predicted Power</span>
@@ -101,9 +91,7 @@ export default function SolarPerformance() {
             </span>
           </div>
           <div>
-            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">
-              {summary.predictedPower}
-            </div>
+            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">{summary.predictedPower}</div>
             <div className="flex items-center gap-space-xs text-label-sm text-on-surface-variant">
               <span className="material-symbols-outlined text-[14px]">schedule</span>
               <span>{summary.modelTag}</span>
@@ -111,7 +99,6 @@ export default function SolarPerformance() {
           </div>
         </div>
 
-        {/* PR Ratio */}
         <div className="bg-surface-container-low rounded-xl p-space-lg flex flex-col justify-between shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60">
           <div className="flex items-center justify-between mb-space-md">
             <span className="text-label-md font-label-md text-on-surface-variant">PR Ratio</span>
@@ -120,9 +107,7 @@ export default function SolarPerformance() {
             </span>
           </div>
           <div>
-            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">
-              {summary.prRatio}
-            </div>
+            <div className="text-headline-md font-headline-md text-on-surface mb-space-xs">{summary.prRatio}</div>
             <div className="flex items-center gap-space-xs text-label-sm text-primary">
               <span className="material-symbols-outlined text-[14px]">trending_up</span>
               <span>{summary.prRatioDelta}</span>
@@ -137,12 +122,12 @@ export default function SolarPerformance() {
           <div>
             <h3 className="text-headline-sm font-headline-sm text-on-surface">Active String Level Telemetry</h3>
             <p className="text-body-sm text-on-surface-variant">
-              Real-time multi-string electrical distribution and temperature balance
+              Multi-string electrical distribution and temperature balance
             </p>
           </div>
           <span className="text-label-sm text-primary font-medium flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-            Telemetry Poll: 500ms
+            Demo Poll: 500ms
           </span>
         </div>
 

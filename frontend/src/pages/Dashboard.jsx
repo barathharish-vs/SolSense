@@ -1,19 +1,36 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { dashboardData } from '../data/dashboardData';
+import { dashboardService, plantService, USE_DEMO_MODE } from '../services/api';
+import { demoData } from '../data/demoData';
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [selectedPlant, setSelectedPlant] = useState('SolarPlant Alpha - 500kW Rooftop Array');
+  const [selectedPlant, setSelectedPlant] = useState(demoData.plant.name);
   const [diagnosticsRunning, setDiagnosticsRunning] = useState(false);
+  const [apiDashboard, setApiDashboard] = useState(null);
+
+  useEffect(() => {
+    if (!USE_DEMO_MODE) {
+      Promise.all([plantService.getPlants(), dashboardService.getDashboardSummary()])
+        .then(([, summary]) => setApiDashboard(summary))
+        .catch(() => {});
+    }
+  }, []);
 
   const handleRunDiagnostics = () => {
     setDiagnosticsRunning(true);
     setTimeout(() => {
       setDiagnosticsRunning(false);
       navigate('/faults');
-    }, 600);
+    }, 500);
   };
+
+  const summaryMetrics = USE_DEMO_MODE
+    ? demoData.dashboard.summaryMetrics
+    : apiDashboard?.summary_metrics || demoData.dashboard.summaryMetrics;
+  const telemetryTable = USE_DEMO_MODE
+    ? demoData.dashboard.telemetryTable
+    : apiDashboard?.telemetry_table || [];
 
   return (
     <div className="flex flex-col w-full space-y-space-xl pb-16">
@@ -23,31 +40,31 @@ export default function Dashboard() {
           <div className="flex items-center gap-space-sm mb-space-xs">
             <span className="inline-flex items-center px-space-sm py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed text-label-md">
               <span className="w-2 h-2 rounded-full bg-primary mr-space-xs animate-pulse"></span>
-              All Systems Optimal
+              {demoData.dashboard.statusText}
             </span>
-            <span className="text-body-sm text-on-surface-variant">• October 24, 2025</span>
+            <span className="text-body-sm text-on-surface-variant">• {demoData.plant.dateFormatted}</span>
           </div>
-          <h1 className="text-headline-lg font-headline-lg text-on-surface">Good morning, Alex</h1>
+          <h1 className="text-headline-lg font-headline-lg text-on-surface">
+            Good morning, {demoData.operator.name.split(' ')[0]}
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-space-md">
-          {/* Plant Selector */}
           <div className="relative inline-block">
             <select
               value={selectedPlant}
               onChange={(e) => setSelectedPlant(e.target.value)}
               className="appearance-none bg-surface-container-low text-on-surface px-space-md py-space-sm pr-10 rounded-xl text-label-lg font-label-lg focus:outline-none focus:ring-2 focus:ring-primary border border-surface-container-high cursor-pointer"
             >
-              <option>SolarPlant Alpha - 500kW Rooftop Array</option>
-              <option>SolarPlant Beta - 250kW Ground Mount</option>
-              <option>SolarPlant Gamma - 1MW Industrial Hub</option>
+              {demoData.plantsList.map((p) => (
+                <option key={p.id} value={p.name}>{p.name}</option>
+              ))}
             </select>
             <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">
               expand_more
             </span>
           </div>
 
-          {/* Action button */}
           <button
             onClick={handleRunDiagnostics}
             disabled={diagnosticsRunning}
@@ -61,7 +78,7 @@ export default function Dashboard() {
 
       {/* Summary Cards Grid (4 Columns) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-lg">
-        {dashboardData.summaryMetrics.map((metric) => (
+        {summaryMetrics.map((metric) => (
           <div
             key={metric.id}
             className="bg-surface-container-lowest p-space-lg rounded-xl shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-low flex flex-col justify-between"
@@ -76,10 +93,11 @@ export default function Dashboard() {
             </div>
             <div>
               <div className="text-headline-lg font-headline-lg text-on-surface mb-space-xs">
-                {metric.value} {metric.unit && <span className="text-body-lg text-on-surface-variant font-normal">{metric.unit}</span>}
+                {metric.value}{' '}
+                {metric.unit && <span className="text-body-lg text-on-surface-variant font-normal">{metric.unit}</span>}
               </div>
               <div className="flex items-center text-label-md font-medium text-primary">
-                {metric.trendPositive !== null && (
+                {metric.trendPositive !== null && metric.trendPositive !== undefined && (
                   <span className="material-symbols-outlined text-[16px] mr-1">
                     {metric.trendPositive ? 'trending_up' : 'trending_down'}
                   </span>
@@ -93,13 +111,12 @@ export default function Dashboard() {
 
       {/* Main Visualizations Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-space-lg">
-        {/* Actual vs Predicted Solar Generation Dual Curve Chart (2 cols) */}
         <div className="lg:col-span-2 bg-surface-container-lowest p-space-lg rounded-xl shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-low flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-lg">
             <div>
               <h2 className="text-headline-sm font-headline-sm text-on-surface">Power Generation Profile</h2>
               <p className="text-body-sm text-on-surface-variant">
-                Actual Output (kW) vs Baseline Model (kW) — Today
+                Actual Output (kW) vs Baseline Model (kW) — Today (DEMO MODE)
               </p>
             </div>
             <div className="flex items-center gap-space-md text-label-sm">
@@ -114,9 +131,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* SVG Generation Curve Visualizer */}
           <div className="w-full h-64 relative flex flex-col justify-between my-2">
-            {/* Horizontal Grid lines */}
             <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-25">
               <div className="border-b border-outline"></div>
               <div className="border-b border-outline"></div>
@@ -131,7 +146,6 @@ export default function Dashboard() {
                   <stop offset="100%" stopColor="#176B45" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
-              {/* Baseline curve (dashed yellow/tertiary) */}
               <path
                 d="M 30,170 Q 150,150 250,70 T 400,45 T 570,165"
                 fill="none"
@@ -139,7 +153,6 @@ export default function Dashboard() {
                 strokeWidth="2.5"
                 strokeDasharray="4 4"
               />
-              {/* Actual generation curve & gradient fill */}
               <path
                 d="M 30,170 Q 150,140 250,60 T 400,35 T 570,165 L 570,195 L 30,195 Z"
                 fill="url(#primaryAreaGrad)"
@@ -151,11 +164,9 @@ export default function Dashboard() {
                 strokeWidth="3.5"
                 strokeLinecap="round"
               />
-              {/* Data point anchors */}
               <circle cx="400" cy="35" r="4.5" fill="#005131" stroke="#ffffff" strokeWidth="2" />
             </svg>
 
-            {/* Time Axis Labels */}
             <div className="flex justify-between text-label-sm text-on-surface-variant pt-2 border-t border-surface-container-high">
               <span>06:00</span>
               <span>08:00</span>
@@ -179,13 +190,13 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* System Health & Quick Status (1 col) */}
+        {/* Fleet Telemetry */}
         <div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-low flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-space-md">
               <h2 className="text-headline-sm font-headline-sm text-on-surface">Fleet Telemetry</h2>
               <span className="px-space-sm py-0.5 rounded-full bg-secondary-fixed text-primary text-label-sm font-semibold">
-                Live
+                Demo
               </span>
             </div>
 
@@ -240,7 +251,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between mb-space-md">
           <div>
             <h3 className="text-headline-sm font-headline-sm text-on-surface">Inverter Performance Telemetry</h3>
-            <p className="text-body-sm text-on-surface-variant">Real-time status across operational power blocks</p>
+            <p className="text-body-sm text-on-surface-variant">Demonstration status across operational power blocks</p>
           </div>
           <button
             onClick={() => navigate('/solar-performance')}
@@ -265,7 +276,7 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container text-body-md">
-              {dashboardData.telemetryTable.map((row) => (
+              {telemetryTable.map((row) => (
                 <tr key={row.id} className="hover:bg-surface-container-low/60 transition-colors">
                   <td className="py-space-md px-space-md font-semibold text-on-surface">{row.id}</td>
                   <td className="py-space-md px-space-md text-on-surface-variant">{row.location}</td>

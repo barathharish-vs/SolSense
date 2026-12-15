@@ -4,7 +4,8 @@ Integrates SQLAlchemy database queries with automatic, graceful fallback to
 structured demonstration datasets when the database is empty or not yet seeded.
 """
 
-from app.models import Plant, WeatherReading, SolarReading, PredictionResult, FaultAlert, UserSetting
+from datetime import datetime, timedelta
+from app.models import Plant, WeatherReading, SolarReading, SolarStringReading, PredictionResult, FaultAlert, UserSetting
 from app.extensions import db
 
 # Fallback demonstration data templates
@@ -36,66 +37,171 @@ DEMO_DASHBOARD_DATA = {
 }
 
 
-def get_dashboard_summary(plant_id='alpha'):
-    """Retrieves overview KPI summary from DB or returns demo dataset with indicator."""
-    is_demo = True
-    plant_name = "SolarPlant Alpha - 500kW Rooftop Array"
-
+def get_dashboard_summary(plant_id=None):
+    """Retrieves overview KPI summary from DB or returns demo dataset when DB has no plants."""
     try:
-        plant = Plant.query.filter_by(id=plant_id).first()
-        if plant:
-            plant_name = plant.name
-            # Check if there are readings in database
-            latest_solar = SolarReading.query.filter_by(plant_id=plant_id).order_by(SolarReading.timestamp.desc()).first()
-            if latest_solar:
-                is_demo = False
-                actual_kw = float(latest_solar.actual_power)
-                # Query prediction if available
-                latest_pred = PredictionResult.query.filter_by(plant_id=plant_id).order_by(PredictionResult.timestamp.desc()).first()
-                pred_kw = float(latest_pred.predicted_solar_power) if latest_pred else 398.0
-                dev = ((actual_kw - pred_kw) / pred_kw * 100) if pred_kw else 0.0
+        if plant_id:
+            plant = Plant.query.filter_by(id=plant_id).first()
+        else:
+            plant = Plant.query.order_by(Plant.created_at.asc()).first()
 
-                # Recent history readings
-                readings = SolarReading.query.filter_by(plant_id=plant_id).order_by(SolarReading.timestamp.desc()).limit(7).all()
-                readings.reverse()
-                history = [{"time": r.timestamp.strftime("%H:%M"), "actual": float(r.actual_power), "predicted": pred_kw} for r in readings]
+        if plant:
+            latest_solar = (
+                SolarReading.query.filter_by(plant_id=plant.id)
+                .order_by(SolarReading.timestamp.desc())
+                .first()
+            )
+            if latest_solar:
+                # Actual power must use AC output (ac_power / actual_power), never substitute DC power
+                if latest_solar.ac_power is not None:
+                    actual_kw = float(latest_solar.ac_power)
+                elif latest_solar.actual_power is not None:
+                    actual_kw = float(latest_solar.actual_power)
+                else:
+                    actual_kw = None
+
+                actual_val = f"{actual_kw:.3f}" if actual_kw is not None else "N/A"
+                actual_unit = "kW" if actual_kw is not None else ""
+
+                # Real predictions only; N/A when no PredictionResult exists
+                latest_pred = (
+                    PredictionResult.query.filter_by(plant_id=plant.id)
+                    .order_by(PredictionResult.timestamp.desc())
+                    .first()
+                )
+                if latest_pred and latest_pred.predicted_solar_power is not None:
+                    pred_kw = float(latest_pred.predicted_solar_power)
+                    pred_val = f"{pred_kw:.3f}"
+                    pred_unit = "kW"
+                    pred_trend = latest_pred.prediction_model_name
+                    if actual_kw is not None and pred_kw != 0:
+                        dev = (actual_kw - pred_kw) / pred_kw * 100.0
+                        dev_val = f"{dev:+.1f}%"
+                        dev_trend = "vs model prediction"
+                        dev_pos = dev >= 0
+                    else:
+                        dev_val = "N/A"
+                        dev_trend = "Cannot compute deviation"
+                        dev_pos = None
+                else:
+                    pred_val = "N/A"
+                    pred_unit = ""
+                    pred_trend = "ML model not yet active"
+                    dev_val = "N/A"
+                    dev_trend = "Prediction unavailable"
+                    dev_pos = None
+
+                # Honest system health from FaultAlert / SolarStringReading
+                open_alerts = FaultAlert.query.filter_by(plant_id=plant.id).count()
+                if open_alerts > 0:
+                    health_val = f"{open_alerts} Alerts"
+                    health_trend = "Check Fault Detection"
+                    health_pos = False
+                else:
+                    health_val = "N/A"
+                    health_trend = "No fault telemetry"
+                    health_pos = None
+
+                # Hourly aggregation for the latest available date
+                latest_date = latest_solar.timestamp.date()
+                day_start = datetime.combine(latest_date, datetime.min.time())
+                day_end = day_start + timedelta(days=1)
+
+                day_readings = (
+                    SolarReading.query.filter(
+                        SolarReading.plant_id == plant.id,
+                        SolarReading.timestamp >= day_start,
+                        SolarReading.timestamp < day_end,
+                    )
+                    .order_by(SolarReading.timestamp.asc())
+                    .all()
+                )
+                day_preds = (
+                    PredictionResult.query.filter(
+                        PredictionResult.plant_id == plant.id,
+                        PredictionResult.timestamp >= day_start,
+                        PredictionResult.timestamp < day_end,
+                    )
+                    .all()
+                )
+
+                hourly_actual = {}
+                for r in day_readings:
+                    p = r.ac_power if r.ac_power is not None else r.actual_power
+                    if p is not None:
+                        hr = r.timestamp.hour
+                        hourly_actual.setdefault(hr, []).append(float(p))
+
+                hourly_pred = {}
+                for pr in day_preds:
+                    if pr.predicted_solar_power is not None:
+                        hr = pr.timestamp.hour
+                        hourly_pred.setdefault(hr, []).append(float(pr.predicted_solar_power))
+
+                history = []
+                for hr in sorted(hourly_actual.keys()):
+                    vals = hourly_actual[hr]
+                    avg_act = round(sum(vals) / len(vals), 4)
+                    p_vals = hourly_pred.get(hr)
+                    avg_pred = round(sum(p_vals) / len(p_vals), 4) if p_vals else None
+                    history.append({
+                        "time": f"{hr:02d}:00",
+                        "actual": avg_act,
+                        "predicted": avg_pred,
+                    })
+
+                # Query real SolarStringReading rows; [] if none exist
+                string_rows = SolarStringReading.query.filter_by(solar_reading_id=latest_solar.id).all()
+                telemetry_table = [
+                    {
+                        "id": s.string_identifier,
+                        "location": plant.location,
+                        "voltage": f"{float(s.dc_voltage):.1f} V" if s.dc_voltage is not None else "N/A",
+                        "current": f"{float(s.dc_current):.1f} A" if s.dc_current is not None else "N/A",
+                        "power": f"{float(s.power_kw):.3f} kW" if s.power_kw is not None else "N/A",
+                        "efficiency": "N/A",
+                        "status": s.status,
+                    }
+                    for s in string_rows
+                ]
 
                 return {
                     "status": "success",
                     "data_source": "mysql_database",
                     "is_demonstration_data": False,
-                    "plant_id": plant_id,
-                    "plant_name": plant_name,
+                    "plant_id": plant.id,
+                    "plant_name": plant.name,
                     "status_summary": {
-                        "status_text": "All Systems Optimal",
+                        "status_text": "Data Active",
                         "date_formatted": latest_solar.timestamp.strftime("%B %d, %Y"),
-                        "system_status": "optimal"
+                        "system_status": latest_solar.validation_status,
                     },
                     "summary_metrics": [
-                        {"id": "actual-power", "label": "Actual Solar Power", "value": f"{actual_kw:.1f}", "unit": "kW", "trend": "+5.2% vs avg", "trend_positive": True, "icon": "wb_sunny"},
-                        {"id": "predicted-power", "label": "Predicted Power", "value": f"{pred_kw:.1f}", "unit": "kW", "trend": "Model v4.2 Active", "trend_positive": None, "icon": "psychology"},
-                        {"id": "performance-deviation", "label": "Performance Deviation", "value": f"{dev:+.1f}%", "unit": "", "trend": "Above model baseline", "trend_positive": dev >= 0, "icon": "equalizer"},
-                        {"id": "system-health", "label": "System Health Index", "value": "98.2%", "unit": "", "trend": "142/144 Strings Active", "trend_positive": True, "icon": "health_and_safety"}
+                        {"id": "actual-power", "label": "Actual Solar Power", "value": actual_val, "unit": actual_unit, "trend": f"Latest: {latest_solar.timestamp.strftime('%Y-%m-%d %H:%M')}", "trend_positive": None, "icon": "wb_sunny"},
+                        {"id": "predicted-power", "label": "Predicted Power", "value": pred_val, "unit": pred_unit, "trend": pred_trend, "trend_positive": None, "icon": "psychology"},
+                        {"id": "performance-deviation", "label": "Performance Deviation", "value": dev_val, "unit": "", "trend": dev_trend, "trend_positive": dev_pos, "icon": "equalizer"},
+                        {"id": "system-health", "label": "System Health Index", "value": health_val, "unit": "", "trend": health_trend, "trend_positive": health_pos, "icon": "health_and_safety"},
                     ],
                     "generation_history": history,
-                    "telemetry_table": DEMO_DASHBOARD_DATA['alpha']['telemetry_table']
+                    "telemetry_table": telemetry_table,
                 }
     except Exception:
         # Graceful fallback on connection/query issue
         pass
 
-    # Fallback to demonstration data
+    # Fallback to demonstration data when no plant/readings exist
     plants_fallback = {
         'alpha': 'SolarPlant Alpha - 500kW Rooftop Array',
         'beta': 'SolarPlant Beta - 250kW Ground Mount',
         'gamma': 'SolarPlant Gamma - 1MW Industrial Hub',
     }
+    fb_id = plant_id or 'alpha'
     return {
         "status": "success",
         "data_source": "demonstration_fallback",
         "is_demonstration_data": True,
-        "plant_id": plant_id,
-        "plant_name": plants_fallback.get(plant_id, plants_fallback['alpha']),
+        "plant_id": fb_id,
+        "plant_name": plants_fallback.get(fb_id, plants_fallback['alpha']),
         "status_summary": {
             "status_text": "All Systems Optimal",
             "date_formatted": "October 24, 2025",

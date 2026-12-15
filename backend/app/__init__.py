@@ -48,6 +48,9 @@ def create_app(config_name=None):
     from app.routes.analytics import analytics_bp
     from app.routes.settings import settings_bp
     from app.routes.plants import plants_bp
+    from app.routes.sources import sources_bp
+    from app.routes.devices import devices_bp
+    from app.routes.ingestion import ingestion_bp
 
     app.register_blueprint(dashboard_bp, url_prefix='/api')
     app.register_blueprint(weather_bp, url_prefix='/api')
@@ -56,6 +59,9 @@ def create_app(config_name=None):
     app.register_blueprint(analytics_bp, url_prefix='/api')
     app.register_blueprint(settings_bp, url_prefix='/api')
     app.register_blueprint(plants_bp, url_prefix='/api')
+    app.register_blueprint(sources_bp, url_prefix='/api')
+    app.register_blueprint(devices_bp, url_prefix='/api')
+    app.register_blueprint(ingestion_bp, url_prefix='/api')
 
     # Global Error Handlers
     @app.errorhandler(404)

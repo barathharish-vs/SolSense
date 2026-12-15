@@ -8,6 +8,9 @@ from app.routes.faults import faults_bp
 from app.routes.analytics import analytics_bp
 from app.routes.settings import settings_bp
 from app.routes.plants import plants_bp
+from app.routes.sources import sources_bp
+from app.routes.devices import devices_bp
+from app.routes.ingestion import ingestion_bp
 
 __all__ = [
     'dashboard_bp',
@@ -17,4 +20,7 @@ __all__ = [
     'analytics_bp',
     'settings_bp',
     'plants_bp',
+    'sources_bp',
+    'devices_bp',
+    'ingestion_bp',
 ]

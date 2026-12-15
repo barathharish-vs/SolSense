@@ -16,67 +16,98 @@ import { userProfileData } from '../data/userProfileData';
 
 const SIMULATED_LATENCY_MS = 150;
 
+const API_BASE_URL = 'http://127.0.0.1:5000/api';
+
+// Toggle DEMO MODE vs Real Backend Mode (set to false to use live Flask/MySQL APIs)
+export const USE_DEMO_MODE = true;
+
 const delay = (ms = SIMULATED_LATENCY_MS) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const plantService = {
   async getPlants() {
-    await delay();
-    return [
-      { id: 'alpha', name: 'SolarPlant Alpha - 500kW Rooftop Array', capacityKw: 500, location: 'Building A' },
-      { id: 'beta', name: 'SolarPlant Beta - 250kW Ground Mount', capacityKw: 250, location: 'Field Sector 4' },
-      { id: 'gamma', name: 'SolarPlant Gamma - 1MW Industrial Hub', capacityKw: 1000, location: 'North Terminal' },
-    ];
+    const res = await fetch(`${API_BASE_URL}/plants`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch plants (${res.status})`);
+    }
+    const data = await res.json();
+    return data.plants || [];
   }
 };
 
 export const dashboardService = {
-  async getDashboardSummary(plantId = 'alpha') {
-    await delay();
-    return dashboardData;
+  async getDashboardSummary(plantId = null) {
+    const url = plantId
+      ? `${API_BASE_URL}/dashboard?plant_id=${encodeURIComponent(plantId)}`
+      : `${API_BASE_URL}/dashboard`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch dashboard summary (${res.status})`);
+    }
+    return await res.json();
   }
 };
 
 export const weatherService = {
-  async getWeatherData(plantId = 'alpha', range = '7D') {
-    await delay();
-    return weatherData;
+  async getWeatherData(plantId = null, range = '7D') {
+    const params = new URLSearchParams();
+    if (plantId) params.set('plant_id', plantId);
+    if (range) params.set('range', range);
+    const res = await fetch(`${API_BASE_URL}/weather?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch weather data (${res.status})`);
+    }
+    return await res.json();
   }
 };
 
 export const solarPerformanceService = {
-  async getPerformanceData(plantId = 'alpha', date = 'today') {
-    await delay();
-    return solarPerformanceData;
+  async getPerformanceData(plantId = 'PVDAQ-10', date = 'today') {
+    const params = new URLSearchParams();
+    if (plantId) params.set('plant_id', plantId);
+    if (date) params.set('date', date);
+    const res = await fetch(`${API_BASE_URL}/solar?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch solar performance (${res.status})`);
+    }
+    return await res.json();
   }
 };
 
 export const faultDetectionService = {
-  async getFaultEvents(filter = 'all') {
-    await delay();
-    if (filter === 'critical') {
-      return faultDetectionData.anomalies.filter((a) => a.severity === 'critical');
+  async getFaultEvents(filter = 'all', plantId = 'PVDAQ-10') {
+    const params = new URLSearchParams();
+    if (plantId) params.set('plant_id', plantId);
+    if (filter) params.set('filter', filter);
+    const res = await fetch(`${API_BASE_URL}/faults?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch fault events (${res.status})`);
     }
-    if (filter === 'warning') {
-      return faultDetectionData.anomalies.filter((a) => a.severity === 'warning');
-    }
-    return faultDetectionData;
+    return await res.json();
   }
 };
 
 export const analyticsService = {
-  async getAnalyticsReports(period = 'daily') {
-    await delay();
-    return analyticsData[period] || analyticsData['daily'];
+  async getAnalyticsReports(period = 'daily', plantId = 'PVDAQ-10') {
+    const params = new URLSearchParams();
+    if (plantId) params.set('plant_id', plantId);
+    if (period) params.set('period', period);
+    const res = await fetch(`${API_BASE_URL}/analytics?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch analytics (${res.status})`);
+    }
+    return await res.json();
   }
 };
 
 export const profileService = {
   async getUserProfile() {
-    await delay();
-    return userProfileData;
+    const res = await fetch(`${API_BASE_URL}/settings`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch settings (${res.status})`);
+    }
+    return await res.json();
   },
-  async updateProfile(updates) {
-    await delay();
-    return { success: true, updated: updates };
+  async updateProfile() {
+    throw new Error('Updating settings is not supported by the backend yet (no PUT /api/settings endpoint).');
   }
 };
