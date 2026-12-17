@@ -11,6 +11,7 @@ from app.routes.plants import plants_bp
 from app.routes.sources import sources_bp
 from app.routes.devices import devices_bp
 from app.routes.ingestion import ingestion_bp
+from app.routes.predictions import predictions_bp
 
 __all__ = [
     'dashboard_bp',
@@ -23,4 +24,5 @@ __all__ = [
     'sources_bp',
     'devices_bp',
     'ingestion_bp',
+    'predictions_bp',
 ]
