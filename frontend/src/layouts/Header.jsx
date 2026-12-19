@@ -26,12 +26,12 @@ export default function Header({ title = 'Dashboard', onToggleMobileNav }) {
         {/* Weather Pill */}
         <div className="hidden sm:flex items-center gap-space-xs bg-secondary-container px-space-md py-space-xs rounded-full text-on-secondary-container text-label-md">
           <span className="material-symbols-outlined text-[16px]">wb_sunny</span>
-          <span>28°C, Clear</span>
+          <span>{title === 'Weather Monitoring' ? 'Open-Meteo Live' : 'Demo: 28°C, Clear'}</span>
         </div>
 
         {/* Date Display */}
         <span className="hidden md:inline-block text-body-md text-on-surface-variant">
-          Oct 24, 2024
+          {title === 'Weather Monitoring' ? 'UTC Observation' : 'Demo: Oct 24, 2024'}
         </span>
 
         {/* Notifications Button with Dropdown Mock */}

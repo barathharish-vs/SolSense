@@ -222,6 +222,14 @@ def get_weather_telemetry(plant_id='alpha', range_param='7D'):
             history.reverse()
             trends = [{"day": r.timestamp.strftime("%a"), "irradiance": float(r.solar_irradiance), "temp": float(r.temperature)} for r in history]
 
+            cloud_pct = float(latest.cloud_cover)
+            if cloud_pct <= 20:
+                condition_label = "Clear Sky"
+            elif cloud_pct <= 60:
+                condition_label = "Partly Cloudy"
+            else:
+                condition_label = "Overcast"
+
             return {
                 "status": "success",
                 "data_source": "mysql_database",
@@ -229,28 +237,25 @@ def get_weather_telemetry(plant_id='alpha', range_param='7D'):
                 "plant_id": plant_id,
                 "range": range_param,
                 "current": {
-                    "condition": "Clear Sky & Optimal",
+                    "condition": condition_label,
+                    "timestamp": latest.timestamp.isoformat(),
                     "temperature": str(float(latest.temperature)),
                     "temp_unit": "°C",
                     "humidity": str(float(latest.humidity)),
                     "humidity_unit": "%",
                     "wind_speed": str(float(latest.wind_speed)),
-                    "wind_direction": latest.wind_direction,
-                    "sensor_status": latest.sensor_status,
-                    "last_sync": "1s ago",
+                    "wind_direction": latest.wind_direction or "N/A",
+                    "sensor_status": latest.sensor_status or "Open-Meteo API",
+                    "source_type": latest.source_type,
+                    "last_sync": latest.timestamp.strftime("%Y-%m-%d %H:%M UTC"),
                     "irradiance": str(float(latest.solar_irradiance)),
                     "irradiance_unit": "W/m²",
-                    "efficiency_index": "+4.2% vs avg",
-                    "pressure": "1013 hPa",
-                    "cloud_cover": f"{float(latest.cloud_cover):.0f}%"
+                    "efficiency_index": None,
+                    "pressure": None,
+                    "cloud_cover": f"{cloud_pct:.0f}%"
                 },
                 "trend": trends,
-                "thermal_derating": {
-                    "estimated_cell_temp": "43.8°C",
-                    "loss_coefficient": "-0.38%/°C",
-                    "net_derate_impact": "-7.14%",
-                    "cooling_trigger_threshold": "52.0°C"
-                }
+                "thermal_derating": None
             }
     except Exception:
         pass

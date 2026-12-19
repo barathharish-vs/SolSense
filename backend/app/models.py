@@ -13,6 +13,8 @@ class Plant(db.Model):
     id = db.Column(db.String(50), primary_key=True)
     name = db.Column(db.String(150), nullable=False)
     location = db.Column(db.String(200), nullable=False)
+    latitude = db.Column(db.Numeric(9, 6), nullable=True)
+    longitude = db.Column(db.Numeric(9, 6), nullable=True)
     capacity_kw = db.Column(db.Numeric(10, 2), nullable=False)
     installation_date = db.Column(db.Date, nullable=True)
     created_at = db.Column(db.DateTime, default=utc_now)
@@ -30,6 +32,8 @@ class Plant(db.Model):
             'id': self.id,
             'name': self.name,
             'location': self.location,
+            'latitude': float(self.latitude) if self.latitude is not None else None,
+            'longitude': float(self.longitude) if self.longitude is not None else None,
             'capacity_kw': float(self.capacity_kw) if self.capacity_kw is not None else None,
             'installation_date': self.installation_date.isoformat() if self.installation_date else None,
             'created_at': self.created_at.isoformat() if self.created_at else None

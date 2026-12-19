@@ -57,6 +57,18 @@ export const weatherService = {
       throw new Error(`Failed to fetch weather data (${res.status})`);
     }
     return await res.json();
+  },
+  async syncWeather(plantId = null) {
+    const res = await fetch(`${API_BASE_URL}/weather/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(plantId ? { plant_id: plantId } : {}),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to sync weather (${res.status})`);
+    }
+    return await res.json();
   }
 };
 

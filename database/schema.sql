@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS plants (
     id VARCHAR(50) NOT NULL PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     location VARCHAR(200) NOT NULL,
+    latitude DECIMAL(9, 6) NULL,
+    longitude DECIMAL(9, 6) NULL,
     capacity_kw DECIMAL(10, 2) NOT NULL,
     installation_date DATE NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
