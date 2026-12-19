@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 from app.extensions import db
-from app.models import Plant, PredictionResult
+from app.models import Plant, PredictionResult, SolarReading
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -22,6 +22,77 @@ class PredictionServiceError(Exception):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+
+
+def _find_exact_actual_power(plant_id, ts_dt):
+    """
+    Find an exact matching real, valid SolarReading for (plant_id, timestamp).
+    Uses AC output (ac_power, falling back to actual_power if ac_power is None).
+    Never uses simulated readings, warning/invalid readings, or nearest timestamps.
+    """
+    reading = (
+        SolarReading.query.filter_by(
+            plant_id=plant_id,
+            timestamp=ts_dt,
+            is_simulated=False,
+            validation_status="valid",
+        )
+        .order_by(SolarReading.created_at.desc())
+        .first()
+    )
+    if not reading:
+        return None
+    if reading.ac_power is not None:
+        return float(reading.ac_power)
+    if reading.actual_power is not None:
+        return float(reading.actual_power)
+    return None
+
+
+def reconcile_predictions_with_actuals(plant_id):
+    """
+    Update existing PredictionResult rows for plant_id where actual_solar_power is NULL
+    by matching exact (plant_id, timestamp) against genuine, valid SolarReading rows.
+    Unmatched predictions remain NULL.
+    """
+    if not db.session.get(Plant, plant_id):
+        raise PredictionServiceError(f"Plant '{plant_id}' not found", 404)
+
+    pending = (
+        PredictionResult.query.filter_by(plant_id=plant_id)
+        .filter(PredictionResult.actual_solar_power.is_(None))
+        .all()
+    )
+
+    updated_count = 0
+    unmatched_count = 0
+
+    for pr in pending:
+        actual_kw = _find_exact_actual_power(plant_id, pr.timestamp)
+        if actual_kw is None:
+            unmatched_count += 1
+            continue
+
+        pr.actual_solar_power = actual_kw
+        pred_kw = float(pr.predicted_solar_power)
+        if pred_kw != 0:
+            pr.deviation_percent = round(((actual_kw - pred_kw) / pred_kw) * 100.0, 2)
+        else:
+            pr.deviation_percent = None
+        updated_count += 1
+
+    try:
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        raise PredictionServiceError(f"Failed to reconcile predictions: {exc}", 500) from exc
+
+    return {
+        "plant_id": plant_id,
+        "checked": len(pending),
+        "updated": updated_count,
+        "unmatched": unmatched_count,
+    }
 
 
 def create_and_store_prediction(payload, model_path=DEFAULT_MODEL_PATH):
@@ -74,6 +145,10 @@ def create_and_store_prediction(payload, model_path=DEFAULT_MODEL_PATH):
         ts_dt = _parse_timestamp(payload.get("timestamp"))
     except FeatureValidationError as exc:
         raise PredictionServiceError(str(exc), 400) from exc
+
+    # When actual_solar_power is omitted, use an eligible exact matching SolarReading if available
+    if actual_kw is None:
+        actual_kw = _find_exact_actual_power(plant_id, ts_dt)
 
     predicted_kw = pred_result["predicted_power_kw"]
     deviation_percent = None

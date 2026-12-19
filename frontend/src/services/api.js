@@ -73,10 +73,11 @@ export const weatherService = {
 };
 
 export const solarPerformanceService = {
-  async getPerformanceData(plantId = 'PVDAQ-10', date = 'today') {
+  async getPerformanceData(plantId = null, startDate = null, endDate = null) {
     const params = new URLSearchParams();
     if (plantId) params.set('plant_id', plantId);
-    if (date) params.set('date', date);
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
     const res = await fetch(`${API_BASE_URL}/solar?${params.toString()}`);
     if (!res.ok) {
       throw new Error(`Failed to fetch solar performance (${res.status})`);
@@ -86,7 +87,7 @@ export const solarPerformanceService = {
 };
 
 export const faultDetectionService = {
-  async getFaultEvents(filter = 'all', plantId = 'PVDAQ-10') {
+  async getFaultEvents(filter = 'all', plantId = null) {
     const params = new URLSearchParams();
     if (plantId) params.set('plant_id', plantId);
     if (filter) params.set('filter', filter);
@@ -95,19 +96,54 @@ export const faultDetectionService = {
       throw new Error(`Failed to fetch fault events (${res.status})`);
     }
     return await res.json();
+  },
+  async evaluateFaults(plantId = null) {
+    const res = await fetch(`${API_BASE_URL}/faults/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(plantId ? { plant_id: plantId } : {}),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to evaluate faults (${res.status})`);
+    }
+    return await res.json();
+  },
+  async updateAlertStatus(alertId, status) {
+    const res = await fetch(`${API_BASE_URL}/faults/${encodeURIComponent(alertId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to update alert status (${res.status})`);
+    }
+    return await res.json();
   }
 };
 
 export const analyticsService = {
-  async getAnalyticsReports(period = 'daily', plantId = 'PVDAQ-10') {
+  async getAnalyticsReports(period = 'daily', plantId = null, startDate = null, endDate = null) {
     const params = new URLSearchParams();
     if (plantId) params.set('plant_id', plantId);
     if (period) params.set('period', period);
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
     const res = await fetch(`${API_BASE_URL}/analytics?${params.toString()}`);
     if (!res.ok) {
-      throw new Error(`Failed to fetch analytics (${res.status})`);
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to fetch analytics (${res.status})`);
     }
     return await res.json();
+  },
+  getCsvExportUrl(period = 'daily', plantId = null, startDate = null, endDate = null) {
+    const params = new URLSearchParams();
+    if (plantId) params.set('plant_id', plantId);
+    if (period) params.set('period', period);
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
+    return `${API_BASE_URL}/analytics/export/csv?${params.toString()}`;
   }
 };
 
@@ -119,7 +155,16 @@ export const profileService = {
     }
     return await res.json();
   },
-  async updateProfile() {
-    throw new Error('Updating settings is not supported by the backend yet (no PUT /api/settings endpoint).');
+  async updateProfile(payload) {
+    const res = await fetch(`${API_BASE_URL}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to save settings (${res.status})`);
+    }
+    return await res.json();
   }
 };

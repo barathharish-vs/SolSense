@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function SignIn({ onLoginSuccess }) {
+  const { login, register, resetPassword, isFirebaseConfigured } = useAuth();
   const [activeTab, setActiveTab] = useState('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -9,19 +11,51 @@ export default function SignIn({ onLoginSuccess }) {
   const [rememberMe, setRememberMe] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authError, setAuthError] = useState(null);
+  const [resetMessage, setResetMessage] = useState(null);
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setAuthError(null);
+    setResetMessage(null);
+    if (!email.trim() || !password) {
+      setAuthError('Please enter both email and password.');
+      return;
+    }
+    if (activeTab === 'signup' && !termsAgreed) {
+      setAuthError('Please agree to the Terms of Service & Privacy Policy.');
+      return;
+    }
     setIsSubmitting(true);
-    // Demonstration flow: simulate authentication delay and transition to Dashboard
-    setTimeout(() => {
-      setIsSubmitting(false);
-      if (onLoginSuccess) {
-        onLoginSuccess();
+    try {
+      if (activeTab === 'signin') {
+        await login(email, password);
+      } else {
+        await register(fullName, email, password);
       }
+      if (onLoginSuccess) onLoginSuccess();
       navigate('/dashboard');
-    }, 400);
+    } catch (err) {
+      setAuthError(err.message || 'Authentication failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setAuthError(null);
+    setResetMessage(null);
+    if (!email.trim()) {
+      setAuthError('Enter your email address first to reset your password.');
+      return;
+    }
+    try {
+      await resetPassword(email);
+      setResetMessage('Password reset email sent. Check your inbox.');
+    } catch (err) {
+      setAuthError(err.message || 'Could not send password reset email.');
+    }
   };
 
   return (
@@ -127,11 +161,23 @@ export default function SignIn({ onLoginSuccess }) {
             </p>
           </div>
 
-          {/* Demonstration Notice */}
-          <div className="mb-4 p-2.5 rounded-lg bg-surface-container text-xs text-on-surface-variant border border-surface-container-high flex items-center gap-2">
-            <span className="material-symbols-outlined text-[16px] text-primary">info</span>
-            <span>Frontend prototype mode: Click below to sign in directly without real credentials.</span>
-          </div>
+          {/* Auth status & feedback */}
+          {!isFirebaseConfigured && (
+            <div className="mb-4 p-2.5 rounded-lg bg-surface-container text-xs text-on-surface-variant border border-surface-container-high flex items-center gap-2">
+              <span className="material-symbols-outlined text-[16px] text-primary">info</span>
+              <span>Firebase is not configured yet. Add <code>VITE_FIREBASE_*</code> keys to <code>frontend/.env</code>.</span>
+            </div>
+          )}
+          {authError && (
+            <div className="mb-4 p-2.5 rounded-lg bg-error-container/30 text-xs text-error border border-error/30">
+              {authError}
+            </div>
+          )}
+          {resetMessage && (
+            <div className="mb-4 p-2.5 rounded-lg bg-secondary-fixed text-xs text-on-secondary-fixed border border-primary/20">
+              {resetMessage}
+            </div>
+          )}
 
           {/* Auth Form */}
           <form className="space-y-space-md" onSubmit={handleSubmit}>
@@ -175,8 +221,8 @@ export default function SignIn({ onLoginSuccess }) {
                 {activeTab === 'signin' && (
                   <button
                     type="button"
-                    onClick={() => alert('Password reset is mocked for UI demonstration.')}
-                    className="text-label-md text-primary hover:underline"
+                    onClick={handleForgotPassword}
+                    className="text-label-md text-primary hover:underline cursor-pointer"
                   >
                     Forgot password?
                   </button>

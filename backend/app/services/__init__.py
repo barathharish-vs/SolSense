@@ -165,12 +165,50 @@ def get_dashboard_summary(plant_id=None):
                     for s in string_rows
                 ]
 
+                # Total energy for latest available date (valid, non-simulated, non-null only)
+                day_energies = [
+                    float(r.energy_generated)
+                    for r in day_readings
+                    if not r.is_simulated and r.validation_status == "valid" and r.energy_generated is not None
+                ]
+                total_energy_kwh = round(sum(day_energies), 3) if day_energies else None
+
+                # Latest weather summary (Phase E)
+                latest_weather = (
+                    WeatherReading.query.filter_by(plant_id=plant.id)
+                    .order_by(WeatherReading.timestamp.desc())
+                    .first()
+                )
+                weather_summary = None
+                if latest_weather:
+                    weather_summary = {
+                        "temperature": float(latest_weather.temperature) if latest_weather.temperature is not None else None,
+                        "humidity": float(latest_weather.humidity) if latest_weather.humidity is not None else None,
+                        "solar_irradiance": float(latest_weather.solar_irradiance) if latest_weather.solar_irradiance is not None else None,
+                        "cloud_cover": float(latest_weather.cloud_cover) if latest_weather.cloud_cover is not None else None,
+                        "wind_speed": float(latest_weather.wind_speed) if latest_weather.wind_speed is not None else None,
+                        "timestamp": latest_weather.timestamp.isoformat(),
+                    }
+
+                # Fault alert summary (Phase F)
+                all_alerts = FaultAlert.query.filter_by(plant_id=plant.id).all()
+                fault_summary = {
+                    "total": len(all_alerts),
+                    "critical": sum(1 for a in all_alerts if a.severity == "critical"),
+                    "warning": sum(1 for a in all_alerts if a.severity == "warning"),
+                    "active": sum(1 for a in all_alerts if a.status in ("Open Investigation", "Acknowledged")),
+                    "resolved": sum(1 for a in all_alerts if a.status == "Resolved"),
+                }
+
                 return {
                     "status": "success",
                     "data_source": "mysql_database",
                     "is_demonstration_data": False,
                     "plant_id": plant.id,
                     "plant_name": plant.name,
+                    "total_energy_kwh": total_energy_kwh,
+                    "weather_summary": weather_summary,
+                    "fault_summary": fault_summary,
                     "status_summary": {
                         "status_text": "Data Active",
                         "date_formatted": latest_solar.timestamp.strftime("%B %d, %Y"),
@@ -300,37 +338,156 @@ def get_weather_telemetry(plant_id='alpha', range_param='7D'):
     }
 
 
-def get_solar_performance(plant_id='alpha'):
-    """Returns electrical readings and string telemetry."""
+def get_solar_performance(plant_id=None, start_date=None, end_date=None):
+    """Returns genuine electrical readings, trends, comparisons, and string telemetry from MySQL."""
     try:
-        latest = SolarReading.query.filter_by(plant_id=plant_id).order_by(SolarReading.timestamp.desc()).first()
-        if latest:
-            return {
-                "status": "success",
-                "data_source": "mysql_database",
-                "is_demonstration_data": False,
-                "plant_id": plant_id,
-                "summary": {
-                    "dc_voltage": f"{float(latest.voltage):.1f} V DC",
-                    "dc_voltage_delta": "+1.4% from nominal",
-                    "string_current": f"{float(latest.current):.1f} A",
-                    "string_current_status": "Optimal load",
-                    "actual_power": f"{float(latest.actual_power):.1f} kW",
-                    "actual_power_delta": "Exceeding forecast",
-                    "predicted_power": "398.0 kW",
-                    "model_tag": "Model AI-v4.2 (Simulated)",
-                    "pr_ratio": "84.2%",
-                    "pr_ratio_delta": "+1.8% vs benchmark"
-                },
-                "strings": [
-                    {"id": "String A-01", "voltage": 795, "current": 25.1, "power": 19.95, "temp": 42.1, "status": "Optimal"},
-                    {"id": "String A-02", "voltage": 792, "current": 24.8, "power": 19.64, "temp": 41.8, "status": "Optimal"},
-                    {"id": "String A-03", "voltage": 789, "current": 25.0, "power": 19.72, "temp": 42.4, "status": "Optimal"},
-                    {"id": "String B-01", "voltage": 742, "current": 18.5, "power": 13.73, "temp": 47.2, "status": "Warning"},
-                    {"id": "String B-02", "voltage": 794, "current": 24.9, "power": 19.77, "temp": 42.0, "status": "Optimal"},
-                    {"id": "String C-01", "voltage": 790, "current": 25.2, "power": 19.90, "temp": 41.5, "status": "Optimal"}
+        if plant_id:
+            plant = Plant.query.filter_by(id=plant_id).first()
+        else:
+            plant = Plant.query.order_by(Plant.created_at.asc()).first()
+
+        if plant:
+            q = SolarReading.query.filter_by(plant_id=plant.id, is_simulated=False)
+            if start_date:
+                try:
+                    sd = datetime.strptime(start_date.strip(), "%Y-%m-%d")
+                    q = q.filter(SolarReading.timestamp >= sd)
+                except ValueError:
+                    pass
+            if end_date:
+                try:
+                    ed = datetime.strptime(end_date.strip(), "%Y-%m-%d") + timedelta(days=1)
+                    q = q.filter(SolarReading.timestamp < ed)
+                except ValueError:
+                    pass
+
+            readings = q.order_by(SolarReading.timestamp.desc()).limit(200).all()
+            latest = readings[0] if readings else None
+
+            if latest:
+                ac_kw = float(latest.ac_power) if latest.ac_power is not None else (
+                    float(latest.actual_power) if latest.actual_power is not None else None
+                )
+                dc_kw = float(latest.dc_power) if latest.dc_power is not None else None
+                dc_v = float(latest.dc_voltage) if latest.dc_voltage is not None else (
+                    float(latest.voltage) if latest.voltage is not None else None
+                )
+                dc_a = float(latest.dc_current) if latest.dc_current is not None else (
+                    float(latest.current) if latest.current is not None else None
+                )
+                irr = float(latest.solar_irradiance) if latest.solar_irradiance is not None else None
+                ptemp = float(latest.panel_temperature) if latest.panel_temperature is not None else None
+
+                latest_pred = (
+                    PredictionResult.query.filter_by(plant_id=plant.id)
+                    .order_by(PredictionResult.timestamp.desc())
+                    .first()
+                )
+                pred_kw = float(latest_pred.predicted_solar_power) if (
+                    latest_pred and latest_pred.predicted_solar_power is not None
+                ) else None
+
+                # Real string telemetry only; [] when unavailable
+                string_rows = SolarStringReading.query.filter_by(solar_reading_id=latest.id).all()
+                strings = [
+                    {
+                        "id": s.string_identifier,
+                        "voltage": round(float(s.dc_voltage), 2) if s.dc_voltage is not None else None,
+                        "current": round(float(s.dc_current), 2) if s.dc_current is not None else None,
+                        "power": round(float(s.power_kw), 4) if s.power_kw is not None else None,
+                        "temp": round(float(s.cell_temperature), 2) if s.cell_temperature is not None else None,
+                        "status": s.status,
+                    }
+                    for s in string_rows
                 ]
-            }
+
+                # Daily performance trend from returned readings
+                daily_buckets = {}
+                for r in readings:
+                    if r.validation_status != "valid":
+                        continue
+                    dk = r.timestamp.strftime("%Y-%m-%d")
+                    b = daily_buckets.setdefault(dk, {"ac": [], "dc": [], "irr": []})
+                    p_ac = r.ac_power if r.ac_power is not None else r.actual_power
+                    if p_ac is not None:
+                        b["ac"].append(float(p_ac))
+                    if r.dc_power is not None:
+                        b["dc"].append(float(r.dc_power))
+                    if r.solar_irradiance is not None:
+                        b["irr"].append(float(r.solar_irradiance))
+
+                daily_trend = [
+                    {
+                        "date": dk,
+                        "avg_ac_power_kw": round(sum(b["ac"]) / len(b["ac"]), 4) if b["ac"] else None,
+                        "peak_ac_power_kw": round(max(b["ac"]), 4) if b["ac"] else None,
+                        "avg_dc_power_kw": round(sum(b["dc"]) / len(b["dc"]), 4) if b["dc"] else None,
+                        "avg_irradiance_wm2": round(sum(b["irr"]) / len(b["irr"]), 2) if b["irr"] else None,
+                    }
+                    for dk, b in sorted(daily_buckets.items())
+                ]
+
+                # Matched actual vs predicted comparison
+                matched_preds = (
+                    PredictionResult.query.filter_by(plant_id=plant.id)
+                    .filter(PredictionResult.actual_solar_power.isnot(None))
+                    .order_by(PredictionResult.timestamp.desc())
+                    .limit(20)
+                    .all()
+                )
+                comparisons = [
+                    {
+                        "timestamp": p.timestamp.isoformat(),
+                        "actual_kw": round(float(p.actual_solar_power), 4),
+                        "predicted_kw": round(float(p.predicted_solar_power), 4),
+                        "deviation_percent": float(p.deviation_percent) if p.deviation_percent is not None else None,
+                    }
+                    for p in reversed(matched_preds)
+                ]
+
+                recent_readings = [
+                    {
+                        "timestamp": r.timestamp.isoformat(),
+                        "ac_power_kw": round(float(r.ac_power if r.ac_power is not None else r.actual_power), 4)
+                        if (r.ac_power is not None or r.actual_power is not None) else None,
+                        "dc_power_kw": round(float(r.dc_power), 4) if r.dc_power is not None else None,
+                        "dc_voltage_v": round(float(r.dc_voltage if r.dc_voltage is not None else r.voltage), 2)
+                        if (r.dc_voltage is not None or r.voltage is not None) else None,
+                        "dc_current_a": round(float(r.dc_current if r.dc_current is not None else r.current), 2)
+                        if (r.dc_current is not None or r.current is not None) else None,
+                        "irradiance_wm2": round(float(r.solar_irradiance), 2) if r.solar_irradiance is not None else None,
+                        "panel_temp_c": round(float(r.panel_temperature), 2) if r.panel_temperature is not None else None,
+                        "validation_status": r.validation_status,
+                    }
+                    for r in readings[:50]
+                ]
+
+                return {
+                    "status": "success",
+                    "data_source": "mysql_database",
+                    "is_demonstration_data": False,
+                    "plant_id": plant.id,
+                    "plant_name": plant.name,
+                    "latest_timestamp": latest.timestamp.isoformat(),
+                    "summary": {
+                        "dc_voltage": f"{dc_v:.2f} V" if dc_v is not None else "N/A",
+                        "dc_voltage_delta": "Latest reading",
+                        "string_current": f"{dc_a:.2f} A" if dc_a is not None else "N/A",
+                        "string_current_status": latest.validation_status,
+                        "actual_power": f"{ac_kw:.3f} kW" if ac_kw is not None else "N/A",
+                        "actual_power_delta": f"DC: {dc_kw:.3f} kW" if dc_kw is not None else "AC output",
+                        "predicted_power": f"{pred_kw:.3f} kW" if pred_kw is not None else "N/A",
+                        "model_tag": latest_pred.prediction_model_name if (latest_pred and pred_kw is not None) else "No prediction yet",
+                        "irradiance": f"{irr:.1f} W/m²" if irr is not None else "N/A",
+                        "panel_temperature": f"{ptemp:.1f} °C" if ptemp is not None else "N/A",
+                        "pr_ratio": "N/A",
+                        "pr_ratio_delta": "Unavailable",
+                    },
+                    "daily_trend": daily_trend,
+                    "comparisons": comparisons,
+                    "readings": recent_readings,
+                    "strings": strings,
+                }
     except Exception:
         pass
 
@@ -338,7 +495,7 @@ def get_solar_performance(plant_id='alpha'):
         "status": "success",
         "data_source": "demonstration_fallback",
         "is_demonstration_data": True,
-        "plant_id": plant_id,
+        "plant_id": plant_id or "alpha",
         "summary": {
             "dc_voltage": "800.0 V DC",
             "dc_voltage_delta": "+1.4% from nominal",

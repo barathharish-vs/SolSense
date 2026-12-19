@@ -13,6 +13,7 @@ const navItems = [
 export default function Sidebar({ onCloseMobile, onSignOut }) {
   const location = useLocation();
   const isLiveWeatherRoute = location.pathname === '/weather';
+  const isLiveFaultsRoute = location.pathname === '/faults';
 
   return (
     <aside className="h-full w-64 bg-[#14213D] text-white flex flex-col pt-space-xl pb-space-xl border-r border-[#1E3056]">
@@ -65,11 +66,17 @@ export default function Sidebar({ onCloseMobile, onSignOut }) {
         <div className="bg-white/10 p-2.5 rounded-xl">
           <div className="flex items-center gap-1.5 text-label-sm font-medium text-[#FFB020] mb-1">
             <span className="w-2 h-2 rounded-full bg-[#FFB020] animate-pulse"></span>
-            {isLiveWeatherRoute ? 'Live Weather Mode' : 'Demo Telemetry Mode'}
+            {isLiveWeatherRoute
+              ? 'Live Weather Mode'
+              : isLiveFaultsRoute
+              ? 'MySQL Alert Mode'
+              : 'Demo Telemetry Mode'}
           </div>
           <p className="text-[11px] text-white/70 leading-tight">
             {isLiveWeatherRoute
               ? 'Open-Meteo observations stored in MySQL.'
+              : isLiveFaultsRoute
+              ? 'Persistent fault alerts from MySQL.'
               : 'Simulated solar array data for frontend review.'}
           </p>
         </div>

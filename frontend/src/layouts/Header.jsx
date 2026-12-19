@@ -74,10 +74,14 @@ export default function Header({ title = 'Dashboard', onToggleMobileNav }) {
         {/* Profile Avatar (Navigates to Settings & Profile) */}
         <button
           onClick={() => navigate('/settings')}
-          className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary hover:opacity-90 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary ring-offset-2 ring-offset-surface"
+          className="w-8 h-8 rounded-full bg-primary overflow-hidden flex items-center justify-center text-on-primary hover:opacity-90 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary ring-offset-2 ring-offset-surface"
           title="Alex Rivera — Senior Plant Operator"
         >
-          <span className="material-symbols-outlined text-on-primary text-[18px]">person</span>
+          <img
+            src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80"
+            alt="Operator profile"
+            className="w-full h-full object-cover"
+          />
         </button>
       </div>
     </header>

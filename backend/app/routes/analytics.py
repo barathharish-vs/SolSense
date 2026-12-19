@@ -1,22 +1,49 @@
-from flask import Blueprint, jsonify, request
-from app.services import get_performance_analytics
+"""Routes for MySQL-backed Analytics & Reports (Phase G)."""
+from flask import Blueprint, Response, jsonify, request
+from app.services.analytics_service import (
+    AnalyticsServiceError,
+    generate_analytics_csv,
+    get_analytics_report,
+)
 
-analytics_bp = Blueprint('analytics', __name__)
+analytics_bp = Blueprint("analytics", __name__)
 
-@analytics_bp.route('/analytics', methods=['GET'])
+
+@analytics_bp.route("/analytics", methods=["GET"])
 def analytics():
     """
     GET /api/analytics
-    Returns periodic generation yields, CO2 offset metrics, and peak efficiency benchmarks.
-    Query parameter: period (optional: daily, weekly, monthly, yearly)
+    Query params: plant_id, period (daily|weekly|monthly|yearly|custom), start_date, end_date
     """
-    period = request.args.get('period', 'daily').lower()
-    valid_periods = ['daily', 'weekly', 'monthly', 'yearly']
-    if period not in valid_periods:
-        return jsonify({
-            "status": "error",
-            "message": f"Invalid period '{period}'. Allowed periods are: {', '.join(valid_periods)}."
-        }), 400
+    try:
+        report = get_analytics_report(
+            plant_id=request.args.get("plant_id"),
+            period=request.args.get("period", "daily"),
+            start_date=request.args.get("start_date"),
+            end_date=request.args.get("end_date"),
+        )
+        return jsonify(report), 200
+    except AnalyticsServiceError as exc:
+        return jsonify({"status": "error", "message": exc.message}), exc.status_code
 
-    data = get_performance_analytics(period=period)
-    return jsonify(data), 200
+
+@analytics_bp.route("/analytics/export/csv", methods=["GET"])
+def export_analytics_csv():
+    """GET /api/analytics/export/csv - Export actual MySQL analytics report as CSV."""
+    try:
+        report = get_analytics_report(
+            plant_id=request.args.get("plant_id"),
+            period=request.args.get("period", "daily"),
+            start_date=request.args.get("start_date"),
+            end_date=request.args.get("end_date"),
+        )
+        csv_text = generate_analytics_csv(report)
+        plant_id = (report.get("plant") or {}).get("id", "all")
+        filename = f"solsense_analytics_{plant_id}_{report['period']}.csv"
+        return Response(
+            csv_text,
+            mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    except AnalyticsServiceError as exc:
+        return jsonify({"status": "error", "message": exc.message}), exc.status_code

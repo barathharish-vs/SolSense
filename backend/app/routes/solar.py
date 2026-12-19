@@ -7,9 +7,12 @@ solar_bp = Blueprint('solar', __name__)
 def solar():
     """
     GET /api/solar
-    Returns DC voltage, string currents, AC power generation, PR ratio, and multi-string telemetry.
-    Query parameter: plant_id (optional)
+    Returns real AC/DC power, voltage, current, irradiance, panel temperature, trends,
+    and string telemetry from MySQL.
+    Query parameters: plant_id (optional), start_date (YYYY-MM-DD), end_date (YYYY-MM-DD)
     """
-    plant_id = request.args.get('plant_id', 'alpha')
-    data = get_solar_performance(plant_id=plant_id)
+    plant_id = request.args.get('plant_id')
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+    data = get_solar_performance(plant_id=plant_id, start_date=start_date, end_date=end_date)
     return jsonify(data), 200
