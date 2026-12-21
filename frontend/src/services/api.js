@@ -36,6 +36,46 @@ export const plantService = {
     }
     const data = await res.json();
     return data.plants || [];
+  },
+  async createPlant(payload) {
+    const res = await authFetch(`${API_BASE_URL}/plants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to create plant (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+  async updatePlant(plantId, payload) {
+    const res = await authFetch(`${API_BASE_URL}/plants/${encodeURIComponent(plantId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to update plant (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+  async deletePlant(plantId) {
+    const res = await authFetch(`${API_BASE_URL}/plants/${encodeURIComponent(plantId)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to delete plant (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
   }
 };
 
@@ -91,7 +131,10 @@ export const solarPerformanceService = {
     if (endDate) params.set('end_date', endDate);
     const res = await authFetch(`${API_BASE_URL}/solar?${params.toString()}`);
     if (!res.ok) {
-      throw new Error(`Failed to fetch solar performance (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to fetch solar performance (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   }
@@ -104,7 +147,10 @@ export const faultDetectionService = {
     if (filter) params.set('filter', filter);
     const res = await authFetch(`${API_BASE_URL}/faults?${params.toString()}`);
     if (!res.ok) {
-      throw new Error(`Failed to fetch fault events (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to fetch fault events (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   },
@@ -143,8 +189,10 @@ export const analyticsService = {
     if (endDate) params.set('end_date', endDate);
     const res = await authFetch(`${API_BASE_URL}/analytics?${params.toString()}`);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Failed to fetch analytics (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to fetch analytics (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   },

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { weatherService } from '../services/api';
+import NoPlantEmptyState from '../components/NoPlantEmptyState';
 
 function buildPath(values, minVal, maxVal, width = 500, height = 160, padX = 20, padY = 10) {
   if (!values.length) return '';
@@ -23,15 +24,22 @@ export default function WeatherMonitoring() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
+  const [noOwnedPlant, setNoOwnedPlant] = useState(false);
 
   const loadWeather = async (range) => {
     setLoading(true);
     setError(null);
+    setNoOwnedPlant(false);
     try {
       const res = await weatherService.getWeatherData(null, range);
       setWeather(res);
     } catch (err) {
-      setError(err.message || 'Unable to connect to SolSense weather API.');
+      if (err.status === 404) {
+        setNoOwnedPlant(true);
+        setWeather(null);
+      } else {
+        setError(err.message || 'Unable to connect to SolSense weather API.');
+      }
     } finally {
       setLoading(false);
     }
@@ -60,6 +68,17 @@ export default function WeatherMonitoring() {
         <span className="material-symbols-outlined text-[36px] text-primary animate-spin mb-2">progress_activity</span>
         <p className="text-body-md">Loading live weather observations...</p>
       </div>
+    );
+  }
+
+  if (noOwnedPlant) {
+    return (
+      <NoPlantEmptyState
+        onPlantCreated={() => {
+          setNoOwnedPlant(false);
+          loadWeather(activeRange);
+        }}
+      />
     );
   }
 

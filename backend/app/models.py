@@ -346,3 +346,24 @@ class UserSetting(db.Model):
             'sms_alerts': self.sms_alerts,
             'daily_report_summary': self.daily_report_summary
         }
+
+
+class FcmDeviceToken(db.Model):
+    """Registered Firebase Cloud Messaging (FCM) device tokens per Firebase UID."""
+    __tablename__ = 'fcm_device_tokens'
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    firebase_uid = db.Column(db.String(128), nullable=False, index=True)
+    token = db.Column(db.String(512), nullable=False, unique=True)
+    device_label = db.Column(db.String(100), nullable=True, default='Web Browser')
+    created_at = db.Column(db.DateTime, default=utc_now)
+    updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'firebase_uid': self.firebase_uid,
+            'device_label': self.device_label,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+        }

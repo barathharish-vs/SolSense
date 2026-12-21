@@ -52,6 +52,7 @@ def create_app(config_name=None):
     from app.routes.devices import devices_bp
     from app.routes.ingestion import ingestion_bp
     from app.routes.predictions import predictions_bp
+    from app.routes.notifications import notifications_bp
 
     app.register_blueprint(dashboard_bp, url_prefix='/api')
     app.register_blueprint(weather_bp, url_prefix='/api')
@@ -64,6 +65,7 @@ def create_app(config_name=None):
     app.register_blueprint(devices_bp, url_prefix='/api')
     app.register_blueprint(ingestion_bp, url_prefix='/api')
     app.register_blueprint(predictions_bp, url_prefix='/api')
+    app.register_blueprint(notifications_bp, url_prefix='/api')
 
     # Global Error Handlers
     @app.errorhandler(404)

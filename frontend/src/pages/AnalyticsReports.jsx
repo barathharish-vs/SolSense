@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { analyticsService, plantService } from '../services/api';
+import NoPlantEmptyState from '../components/NoPlantEmptyState';
 
 const PERIODS = ['daily', 'weekly', 'monthly', 'yearly', 'custom'];
 
@@ -19,6 +20,7 @@ export default function AnalyticsReports() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [noOwnedPlant, setNoOwnedPlant] = useState(false);
 
   useEffect(() => {
     plantService
@@ -37,6 +39,7 @@ export default function AnalyticsReports() {
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNoOwnedPlant(false);
     try {
       const data = await analyticsService.getAnalyticsReports(
         activePeriod,
@@ -46,8 +49,13 @@ export default function AnalyticsReports() {
       );
       setReport(data);
     } catch (err) {
-      setError(err.message || 'Failed to load analytics report.');
-      setReport(null);
+      if (err.status === 404) {
+        setNoOwnedPlant(true);
+        setReport(null);
+      } else {
+        setError(err.message || 'Failed to load analytics report.');
+        setReport(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -208,6 +216,19 @@ export default function AnalyticsReports() {
         <div className="bg-surface-container-lowest rounded-xl p-space-xl border border-surface-container-low text-center text-body-md text-on-surface-variant">
           Loading analytics from MySQL...
         </div>
+      )}
+
+      {!loading && noOwnedPlant && (
+        <NoPlantEmptyState
+          onPlantCreated={(plant) => {
+            if (plant) {
+              setPlants((prev) => [...prev, plant]);
+              setSelectedPlantId(plant.id);
+            }
+            setNoOwnedPlant(false);
+            loadAnalytics();
+          }}
+        />
       )}
 
       {!loading && error && (

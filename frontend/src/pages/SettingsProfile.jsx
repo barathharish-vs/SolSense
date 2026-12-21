@@ -1,6 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { profileService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import {
+  enableBrowserNotifications,
+  disableBrowserNotifications,
+  getBrowserNotificationStatus,
+  sendTestBrowserNotification,
+} from '../services/messaging';
 
 const EMPTY_FORM = {
   user_name: '',
@@ -25,6 +31,55 @@ export default function SettingsProfile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [saveMessage, setSaveMessage] = useState(null);
+  const [pushState, setPushState] = useState({ status: 'idle', message: '' });
+  const [testingPush, setTestingPush] = useState(false);
+
+  const handleSendTestPush = async () => {
+    setTestingPush(true);
+    setPushState((prev) => ({ ...prev, message: '' }));
+    const res = await sendTestBrowserNotification();
+    setPushState((prev) => ({
+      ...prev,
+      message: res.message,
+      testError: res.status !== 'success',
+    }));
+    setTestingPush(false);
+  };
+
+  useEffect(() => {
+    getBrowserNotificationStatus()
+      .then((res) => {
+        if (res?.enabled) {
+          setPushState({ status: 'enabled', message: '' });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleTogglePush = async () => {
+    if (pushState.status === 'enabled') {
+      setPushState({ status: 'enabling', message: '' });
+      const res = await disableBrowserNotifications();
+      if (res.status === 'disabled') {
+        setPushState({ status: 'idle', message: res.message });
+      } else {
+        setPushState({ status: 'enabled', message: res.message || 'Failed to disable notifications.' });
+      }
+      return;
+    }
+
+    setPushState({ status: 'enabling', message: '' });
+    const res = await enableBrowserNotifications('Web Browser');
+    if (res.status === 'enabled') {
+      setPushState({ status: 'enabled', message: 'Browser push notifications enabled for this device.' });
+    } else if (res.status === 'denied') {
+      setPushState({ status: 'denied', message: res.message || 'Permission denied by browser.' });
+    } else if (res.status === 'unsupported') {
+      setPushState({ status: 'unsupported', message: res.message || 'Browser does not support push notifications.' });
+    } else {
+      setPushState({ status: 'error', message: res.message || 'Registration failed.' });
+    }
+  };
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -308,33 +363,85 @@ export default function SettingsProfile() {
             {/* Notifications */}
             <div className="bg-surface-container-low rounded-xl p-space-lg shadow-[0px_2px_8px_rgba(32,41,35,0.04)] border border-surface-container-high/60 flex flex-col gap-space-md">
               <h2 className="text-headline-sm font-headline-sm text-on-surface">Notification Channels</h2>
-              <div className="space-y-space-sm divide-y divide-surface-container">
-                <div className="flex items-center justify-between py-2">
-                  <span className="text-body-md text-on-surface">Email Alerts (Critical Anomalies)</span>
-                  <input
-                    type="checkbox"
-                    checked={form.email_alerts}
-                    onChange={(e) => setForm({ ...form, email_alerts: e.target.checked })}
-                    className="w-4 h-4 rounded text-primary"
-                  />
-                </div>
-                <div className="flex items-center justify-between py-2">
-                  <span className="text-body-md text-on-surface">SMS Urgent Dispatch</span>
-                  <input
-                    type="checkbox"
-                    checked={form.sms_alerts}
-                    onChange={(e) => setForm({ ...form, sms_alerts: e.target.checked })}
-                    className="w-4 h-4 rounded text-primary"
-                  />
-                </div>
-                <div className="flex items-center justify-between py-2">
-                  <span className="text-body-md text-on-surface">Daily Summary Digest</span>
-                  <input
-                    type="checkbox"
-                    checked={form.daily_report_summary}
-                    onChange={(e) => setForm({ ...form, daily_report_summary: e.target.checked })}
-                    className="w-4 h-4 rounded text-primary"
-                  />
+              <div className="divide-y divide-surface-container">
+                {[
+                  { key: 'email_alerts', label: 'Email Alerts (Critical Anomalies)' },
+                  { key: 'sms_alerts', label: 'SMS Urgent Dispatch' },
+                  { key: 'daily_report_summary', label: 'Daily Summary Digest' },
+                ].map(({ key, label }) => (
+                  <div key={key} className="flex items-center justify-between gap-3 py-3">
+                    <div>
+                      <span className="text-body-md font-medium text-on-surface block">{label}</span>
+                      <span className="text-body-sm text-on-surface-variant">
+                        Status: <strong className="text-on-surface">{form[key] ? 'ON' : 'OFF'}</strong>
+                      </span>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form[key])}
+                        onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                        className="sr-only peer"
+                        aria-label={`Toggle ${label}`}
+                      />
+                      <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    </label>
+                  </div>
+                ))}
+                <div className="py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-body-md font-medium text-on-surface block">Browser Push Notifications</span>
+                      <span className="text-body-sm text-on-surface-variant">
+                        Status:{' '}
+                        <strong className="text-on-surface">
+                          {pushState.status === 'enabling'
+                            ? 'Enabling...'
+                            : pushState.status === 'enabled'
+                              ? 'Enabled'
+                              : pushState.status === 'denied'
+                                ? 'Permission Denied'
+                                : pushState.status === 'unsupported'
+                                  ? 'Unsupported Browser'
+                                  : pushState.status === 'error'
+                                    ? 'Registration Failed'
+                                    : 'Not Enabled'}
+                        </strong>
+                      </span>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pushState.status === 'enabled'}
+                        disabled={pushState.status === 'enabling'}
+                        onChange={handleTogglePush}
+                        className="sr-only peer"
+                        aria-label="Toggle Browser Push Notifications"
+                      />
+                      <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-disabled:opacity-60"></div>
+                    </label>
+                  </div>
+                  {pushState.status === 'enabled' && (
+                    <button
+                      type="button"
+                      onClick={handleSendTestPush}
+                      disabled={testingPush}
+                      className="px-space-sm py-1 rounded-lg border border-surface-container-high bg-surface text-label-sm text-on-surface hover:bg-surface-container transition-all disabled:opacity-60 cursor-pointer"
+                    >
+                      {testingPush ? 'Sending...' : 'Send Test Notification'}
+                    </button>
+                  )}
+                  {pushState.message && (
+                    <p
+                      className={`text-body-sm ${
+                        pushState.testError || pushState.status === 'error' || pushState.status === 'denied'
+                          ? 'text-error'
+                          : 'text-primary'
+                      }`}
+                    >
+                      {pushState.message}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { plantService, solarPerformanceService } from '../services/api';
+import NoPlantEmptyState from '../components/NoPlantEmptyState';
 
 function fmt(val, suffix = '') {
   if (val === null || val === undefined || Number.isNaN(Number(val))) return 'N/A';
@@ -15,6 +16,7 @@ export default function SolarPerformance() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [noOwnedPlant, setNoOwnedPlant] = useState(false);
 
   useEffect(() => {
     plantService
@@ -31,6 +33,7 @@ export default function SolarPerformance() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNoOwnedPlant(false);
     try {
       const res = await solarPerformanceService.getPerformanceData(
         selectedPlantId || null,
@@ -39,8 +42,13 @@ export default function SolarPerformance() {
       );
       setData(res);
     } catch (err) {
-      setError(err.message || 'Failed to load solar performance data.');
-      setData(null);
+      if (err.status === 404) {
+        setNoOwnedPlant(true);
+        setData(null);
+      } else {
+        setError(err.message || 'Failed to load solar performance data.');
+        setData(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -120,6 +128,19 @@ export default function SolarPerformance() {
         <div className="bg-surface-container-lowest p-space-xl rounded-xl border border-surface-container-low text-center text-body-md text-on-surface-variant">
           Loading solar performance from MySQL...
         </div>
+      )}
+
+      {!loading && noOwnedPlant && (
+        <NoPlantEmptyState
+          onPlantCreated={(plant) => {
+            if (plant) {
+              setPlants((prev) => [...prev, plant]);
+              setSelectedPlantId(plant.id);
+            }
+            setNoOwnedPlant(false);
+            loadData();
+          }}
+        />
       )}
 
       {!loading && error && (

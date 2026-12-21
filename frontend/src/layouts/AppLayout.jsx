@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import { listenForegroundMessages } from '../services/messaging';
 
 const routeTitles = {
   '/': 'Dashboard',
@@ -14,7 +15,42 @@ const routeTitles = {
 
 export default function AppLayout({ children, onSignOut }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [toast, setToast] = useState(null);
   const location = useLocation();
+
+  useEffect(() => {
+    let unsubscribe = () => {};
+    let mounted = true;
+
+    listenForegroundMessages((payload) => {
+      const title = payload?.notification?.title || payload?.data?.title || 'SolSense Notification';
+      const body = payload?.notification?.body || payload?.data?.body || 'New alert received.';
+      if (mounted) {
+        setToast({ title, body, id: Date.now() });
+        setTimeout(() => {
+          if (mounted) setToast(null);
+        }, 6000);
+      }
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body });
+        } catch {
+          // Ignore native notification errors; in-app toast already displayed
+        }
+      }
+    }).then((unsub) => {
+      if (mounted && typeof unsub === 'function') {
+        unsubscribe = unsub;
+      } else if (typeof unsub === 'function') {
+        unsub();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
 
   const currentTitle = routeTitles[location.pathname] || 'Dashboard';
 
@@ -77,6 +113,29 @@ export default function AppLayout({ children, onSignOut }) {
           {children || <Outlet />}
         </main>
       </div>
+
+      {/* Foreground FCM Notification Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-20 right-4 z-[60] max-w-sm bg-primary text-on-primary rounded-xl shadow-2xl border border-white/15 p-space-md flex items-start gap-3"
+        >
+          <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5">notifications_active</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-label-lg font-bold truncate">{toast.title}</div>
+            <p className="text-body-sm opacity-90 mt-0.5">{toast.body}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="opacity-75 hover:opacity-100 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

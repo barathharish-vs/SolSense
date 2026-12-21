@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { faultDetectionService } from '../services/api';
+import NoPlantEmptyState from '../components/NoPlantEmptyState';
 
 export default function FaultDetection() {
   const [filterSeverity, setFilterSeverity] = useState('all');
@@ -8,15 +9,22 @@ export default function FaultDetection() {
   const [evaluating, setEvaluating] = useState(false);
   const [evalFeedback, setEvalFeedback] = useState(null);
   const [error, setError] = useState(null);
+  const [noOwnedPlant, setNoOwnedPlant] = useState(false);
 
   const loadFaults = async (filter) => {
     setLoading(true);
     setError(null);
+    setNoOwnedPlant(false);
     try {
       const res = await faultDetectionService.getFaultEvents(filter);
       setData(res);
     } catch (err) {
-      setError(err.message || 'Unable to connect to SolSense faults API.');
+      if (err.status === 404) {
+        setNoOwnedPlant(true);
+        setData(null);
+      } else {
+        setError(err.message || 'Unable to connect to SolSense faults API.');
+      }
     } finally {
       setLoading(false);
     }
@@ -68,6 +76,17 @@ export default function FaultDetection() {
         <span className="material-symbols-outlined text-[36px] text-primary animate-spin mb-2">progress_activity</span>
         <p className="text-body-md">Loading fault alerts from MySQL...</p>
       </div>
+    );
+  }
+
+  if (noOwnedPlant) {
+    return (
+      <NoPlantEmptyState
+        onPlantCreated={() => {
+          setNoOwnedPlant(false);
+          loadFaults(filterSeverity);
+        }}
+      />
     );
   }
 

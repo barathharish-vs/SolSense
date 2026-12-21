@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService, plantService } from '../services/api';
+import NoPlantEmptyState from '../components/NoPlantEmptyState';
+import { getFreshnessStatus } from '../utils/freshness';
 
 function fmt(val, suffix = '') {
   if (val === null || val === undefined || Number.isNaN(Number(val))) return 'N/A';
@@ -60,6 +62,10 @@ export default function Dashboard() {
   const weather = apiDashboard?.weather_summary || null;
   const faults = apiDashboard?.fault_summary || null;
   const isDemo = Boolean(apiDashboard?.is_demonstration_data);
+  const freshness = getFreshnessStatus(
+    apiDashboard?.status_summary?.date_formatted || null,
+    { isDemo, maxAgeMinutes: 15 }
+  );
 
   const maxPower = Math.max(
     ...generationHistory.map((pt) => Math.max(pt.actual ?? 0, pt.predicted ?? 0)),
@@ -117,7 +123,7 @@ export default function Dashboard() {
                 ? 'Loading...'
                 : isDemo
                   ? 'Demo Fallback'
-                  : 'MySQL Database'}
+                  : `MySQL Database • ${freshness.label}`}
             </span>
             {apiDashboard?.status_summary?.date_formatted && (
               <span className="text-body-sm text-on-surface-variant">
@@ -138,7 +144,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-space-md">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-space-md shrink-0">
           {plants.length > 0 && (
             <div className="relative inline-block">
               <select
@@ -160,7 +166,7 @@ export default function Dashboard() {
 
           <button
             onClick={() => navigate('/faults')}
-            className="bg-primary hover:bg-surface-tint text-on-primary px-space-md py-space-sm rounded-xl text-label-lg font-label-lg transition-all flex items-center gap-space-sm shadow-sm cursor-pointer"
+            className="bg-primary hover:bg-surface-tint text-on-primary px-space-md py-space-sm rounded-xl text-label-lg font-label-lg transition-all flex items-center gap-space-sm shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]">bolt</span>
             Inspect Faults
@@ -175,13 +181,16 @@ export default function Dashboard() {
       )}
 
       {!loading && noOwnedPlant && (
-        <div className="bg-surface-container-lowest p-space-xl rounded-xl border border-surface-container-high text-center space-y-2">
-          <span className="material-symbols-outlined text-[40px] text-primary">solar_power</span>
-          <h2 className="text-headline-sm font-headline-sm text-on-surface">No solar plant assigned yet</h2>
-          <p className="text-body-md text-on-surface-variant max-w-md mx-auto">
-            Your account does not own any registered solar plants yet. Create or assign a plant to start viewing dashboard telemetry, weather, and analytics.
-          </p>
-        </div>
+        <NoPlantEmptyState
+          onPlantCreated={(plant) => {
+            if (plant) {
+              setPlants((prev) => [...prev, plant]);
+              setSelectedPlantId(plant.id);
+            }
+            setNoOwnedPlant(false);
+            loadDashboard();
+          }}
+        />
       )}
 
       {!loading && error && (

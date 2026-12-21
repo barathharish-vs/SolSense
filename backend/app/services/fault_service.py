@@ -118,12 +118,52 @@ def evaluate_plant_faults(plant_id, warning_threshold=None, critical_threshold=N
         db.session.rollback()
         raise FaultServiceError(f"Failed to persist fault alerts: {exc}", 500) from exc
 
+    # Dispatch FCM push notifications only for genuinely new alerts to the plant owner's devices
+    notifications_sent = 0
+    notifications_skipped = 0
+    if created_alerts and plant.owner_uid:
+        try:
+            from app.models import FcmDeviceToken, UserSetting
+            from app.services.notification_service import send_fault_notification
+
+            owner_tokens = [
+                row.token for row in FcmDeviceToken.query.filter_by(firebase_uid=plant.owner_uid).all()
+            ]
+            owner_settings = UserSetting.query.filter_by(firebase_uid=plant.owner_uid).first()
+            prefs = {
+                "critical_alerts": True,
+                "warning_alerts": True if owner_settings is None else bool(owner_settings.email_alerts),
+            }
+            for alert in created_alerts:
+                if alert.severity not in ("warning", "critical"):
+                    continue
+                if not owner_tokens:
+                    notifications_skipped += 1
+                    continue
+                for token in owner_tokens:
+                    res = send_fault_notification(
+                        alert_id=alert.id,
+                        severity=alert.severity,
+                        title=f"SolSense {alert.severity.title()} Fault: {alert.fault_category}",
+                        body=alert.description,
+                        device_token=token,
+                        prefs=prefs,
+                    )
+                    if res.get("sent"):
+                        notifications_sent += 1
+                    else:
+                        notifications_skipped += 1
+        except Exception:
+            notifications_skipped += len(created_alerts)
+
     return {
         "plant_id": plant_id,
         "evaluated_predictions": len(preds),
         "created_count": len(created_alerts),
         "skipped_duplicates": skipped_duplicates,
         "skipped_simulated": skipped_simulated,
+        "notifications_sent": notifications_sent,
+        "notifications_skipped": notifications_skipped,
         "thresholds": {
             "warning_deviation_pct": warning_pct,
             "critical_deviation_pct": critical_pct,
