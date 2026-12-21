@@ -76,6 +76,9 @@ export function AuthProvider({ children }) {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       if (fullName && fullName.trim()) {
         await updateProfile(cred.user, { displayName: fullName.trim() });
+        await cred.user.reload();
+        await cred.user.getIdToken(true);
+        setUser(auth.currentUser ? { ...auth.currentUser } : cred.user);
       }
       return cred.user;
     } catch (err) {

@@ -1,31 +1,36 @@
 /**
  * SolSense API Service Layer
- * 
- * NOTE: This is a structured service abstraction layer for SolSense.
- * Currently returns realistic, simulated demonstration data.
- * When the Python Flask backend is ready, replace mock responses with
- * fetch/axios calls to the Flask REST endpoints (e.g. `/api/v1/...`).
+ *
+ * Uses authFetch() to attach the current Firebase ID token as
+ * `Authorization: Bearer <idToken>` for all protected Flask endpoints.
  */
 
-import { dashboardData } from '../data/dashboardData';
-import { weatherData } from '../data/weatherData';
-import { solarPerformanceData } from '../data/performanceData';
-import { faultDetectionData } from '../data/faultData';
-import { analyticsData } from '../data/analyticsData';
-import { userProfileData } from '../data/userProfileData';
-
-const SIMULATED_LATENCY_MS = 150;
+import { auth } from '../config/firebase';
 
 const API_BASE_URL = 'http://127.0.0.1:5000/api';
 
-// Toggle DEMO MODE vs Real Backend Mode (set to false to use live Flask/MySQL APIs)
+// Toggle DEMO MODE vs Real Backend Mode (preserved for compatibility)
 export const USE_DEMO_MODE = true;
 
-const delay = (ms = SIMULATED_LATENCY_MS) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Reusable authenticated fetch wrapper.
+ * Automatically attaches Firebase ID token when a user is signed in,
+ * preserving caller-supplied headers, method, body, and options.
+ */
+export async function authFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (!headers.has('Authorization') && auth?.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+  return fetch(url, { ...options, headers });
+}
 
 export const plantService = {
   async getPlants() {
-    const res = await fetch(`${API_BASE_URL}/plants`);
+    const res = await authFetch(`${API_BASE_URL}/plants`);
     if (!res.ok) {
       throw new Error(`Failed to fetch plants (${res.status})`);
     }
@@ -39,9 +44,12 @@ export const dashboardService = {
     const url = plantId
       ? `${API_BASE_URL}/dashboard?plant_id=${encodeURIComponent(plantId)}`
       : `${API_BASE_URL}/dashboard`;
-    const res = await fetch(url);
+    const res = await authFetch(url);
     if (!res.ok) {
-      throw new Error(`Failed to fetch dashboard summary (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to fetch dashboard summary (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   }
@@ -52,14 +60,17 @@ export const weatherService = {
     const params = new URLSearchParams();
     if (plantId) params.set('plant_id', plantId);
     if (range) params.set('range', range);
-    const res = await fetch(`${API_BASE_URL}/weather?${params.toString()}`);
+    const res = await authFetch(`${API_BASE_URL}/weather?${params.toString()}`);
     if (!res.ok) {
-      throw new Error(`Failed to fetch weather data (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Failed to fetch weather data (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   },
   async syncWeather(plantId = null) {
-    const res = await fetch(`${API_BASE_URL}/weather/sync`, {
+    const res = await authFetch(`${API_BASE_URL}/weather/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(plantId ? { plant_id: plantId } : {}),
@@ -78,7 +89,7 @@ export const solarPerformanceService = {
     if (plantId) params.set('plant_id', plantId);
     if (startDate) params.set('start_date', startDate);
     if (endDate) params.set('end_date', endDate);
-    const res = await fetch(`${API_BASE_URL}/solar?${params.toString()}`);
+    const res = await authFetch(`${API_BASE_URL}/solar?${params.toString()}`);
     if (!res.ok) {
       throw new Error(`Failed to fetch solar performance (${res.status})`);
     }
@@ -91,14 +102,14 @@ export const faultDetectionService = {
     const params = new URLSearchParams();
     if (plantId) params.set('plant_id', plantId);
     if (filter) params.set('filter', filter);
-    const res = await fetch(`${API_BASE_URL}/faults?${params.toString()}`);
+    const res = await authFetch(`${API_BASE_URL}/faults?${params.toString()}`);
     if (!res.ok) {
       throw new Error(`Failed to fetch fault events (${res.status})`);
     }
     return await res.json();
   },
   async evaluateFaults(plantId = null) {
-    const res = await fetch(`${API_BASE_URL}/faults/evaluate`, {
+    const res = await authFetch(`${API_BASE_URL}/faults/evaluate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(plantId ? { plant_id: plantId } : {}),
@@ -110,7 +121,7 @@ export const faultDetectionService = {
     return await res.json();
   },
   async updateAlertStatus(alertId, status) {
-    const res = await fetch(`${API_BASE_URL}/faults/${encodeURIComponent(alertId)}`, {
+    const res = await authFetch(`${API_BASE_URL}/faults/${encodeURIComponent(alertId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
@@ -130,7 +141,7 @@ export const analyticsService = {
     if (period) params.set('period', period);
     if (startDate) params.set('start_date', startDate);
     if (endDate) params.set('end_date', endDate);
-    const res = await fetch(`${API_BASE_URL}/analytics?${params.toString()}`);
+    const res = await authFetch(`${API_BASE_URL}/analytics?${params.toString()}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Failed to fetch analytics (${res.status})`);
@@ -144,21 +155,47 @@ export const analyticsService = {
     if (startDate) params.set('start_date', startDate);
     if (endDate) params.set('end_date', endDate);
     return `${API_BASE_URL}/analytics/export/csv?${params.toString()}`;
+  },
+  async downloadCsv(period = 'daily', plantId = null, startDate = null, endDate = null) {
+    const url = this.getCsvExportUrl(period, plantId, startDate, endDate);
+    const res = await authFetch(url);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to export CSV (${res.status})`);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `solsense_analytics_${plantId || 'plant'}_${period}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   }
 };
 
 export const profileService = {
-  async getUserProfile() {
-    const res = await fetch(`${API_BASE_URL}/settings`);
+  async getUserProfile(idToken = null) {
+    const headers = {};
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    const res = await authFetch(`${API_BASE_URL}/settings`, { headers });
     if (!res.ok) {
-      throw new Error(`Failed to fetch settings (${res.status})`);
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to fetch settings (${res.status})`);
     }
     return await res.json();
   },
-  async updateProfile(payload) {
-    const res = await fetch(`${API_BASE_URL}/settings`, {
+  async updateProfile(payload, idToken = null) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    const res = await authFetch(`${API_BASE_URL}/settings`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     if (!res.ok) {

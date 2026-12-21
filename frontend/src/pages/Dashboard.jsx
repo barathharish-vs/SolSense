@@ -14,6 +14,7 @@ export default function Dashboard() {
   const [apiDashboard, setApiDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [noOwnedPlant, setNoOwnedPlant] = useState(false);
 
   useEffect(() => {
     plantService
@@ -32,12 +33,18 @@ export default function Dashboard() {
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNoOwnedPlant(false);
     try {
       const summary = await dashboardService.getDashboardSummary(selectedPlantId || null);
       setApiDashboard(summary);
     } catch (err) {
-      setError(err.message || 'Failed to load dashboard data.');
-      setApiDashboard(null);
+      if (err.status === 404) {
+        setNoOwnedPlant(true);
+        setApiDashboard(null);
+      } else {
+        setError(err.message || 'Failed to load dashboard data.');
+        setApiDashboard(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -164,6 +171,16 @@ export default function Dashboard() {
       {loading && (
         <div className="bg-surface-container-lowest p-space-xl rounded-xl border border-surface-container-low text-center text-body-md text-on-surface-variant">
           Loading dashboard data from MySQL...
+        </div>
+      )}
+
+      {!loading && noOwnedPlant && (
+        <div className="bg-surface-container-lowest p-space-xl rounded-xl border border-surface-container-high text-center space-y-2">
+          <span className="material-symbols-outlined text-[40px] text-primary">solar_power</span>
+          <h2 className="text-headline-sm font-headline-sm text-on-surface">No solar plant assigned yet</h2>
+          <p className="text-body-md text-on-surface-variant max-w-md mx-auto">
+            Your account does not own any registered solar plants yet. Create or assign a plant to start viewing dashboard telemetry, weather, and analytics.
+          </p>
         </div>
       )}
 

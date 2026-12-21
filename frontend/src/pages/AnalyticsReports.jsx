@@ -60,15 +60,18 @@ export default function AnalyticsReports() {
     loadAnalytics();
   }, [activePeriod, selectedPlantId, startDate, endDate, loadAnalytics]);
 
-  const handleDownloadCsv = () => {
+  const handleDownloadCsv = async () => {
     setDropdownOpen(false);
-    const url = analyticsService.getCsvExportUrl(
-      activePeriod,
-      selectedPlantId || null,
-      activePeriod === 'custom' ? startDate || null : null,
-      activePeriod === 'custom' ? endDate || null : null
-    );
-    window.open(url, '_blank', 'noopener,noreferrer');
+    try {
+      await analyticsService.downloadCsv(
+        activePeriod,
+        selectedPlantId || null,
+        activePeriod === 'custom' ? startDate || null : null,
+        activePeriod === 'custom' ? endDate || null : null
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to export CSV report.');
+    }
   };
 
   const handlePrintPdf = () => {

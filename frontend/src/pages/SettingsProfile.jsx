@@ -16,7 +16,7 @@ const EMPTY_FORM = {
 };
 
 export default function SettingsProfile() {
-  const { user } = useAuth();
+  const { user, getIdToken } = useAuth();
   const [form, setForm] = useState(EMPTY_FORM);
   const [initialForm, setInitialForm] = useState(EMPTY_FORM);
   const [plantDetails, setPlantDetails] = useState(null);
@@ -30,12 +30,16 @@ export default function SettingsProfile() {
     setLoading(true);
     setError(null);
     try {
-      const res = await profileService.getUserProfile();
+      const token = await getIdToken();
+      const res = await profileService.getUserProfile(token);
       const prof = res.profile || res.user_profile || res.settings || {};
       const thr = res.thresholds || {};
       const notif = res.notifications || {};
+      const isMySql = res.data_source === 'mysql_database';
       const loaded = {
-        user_name: user?.displayName || prof.name || prof.user_name || '',
+        user_name: isMySql
+          ? prof.name || prof.user_name || user?.displayName || ''
+          : user?.displayName || prof.name || prof.user_name || '',
         email: user?.email || prof.email || '',
         role: prof.role || 'Plant Operator',
         permissions: prof.permissions || 'Standard Access',
@@ -55,7 +59,7 @@ export default function SettingsProfile() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, getIdToken]);
 
   useEffect(() => {
     loadSettings();
@@ -66,8 +70,9 @@ export default function SettingsProfile() {
     setError(null);
     setSaveMessage(null);
     try {
+      const token = await getIdToken();
       const payload = user?.email ? { ...form, email: user.email } : form;
-      const res = await profileService.updateProfile(payload);
+      const res = await profileService.updateProfile(payload, token);
       setSaveMessage('Settings saved to MySQL database.');
       setDataSource(res.data_source || 'mysql_database');
       setInitialForm(payload);
@@ -165,7 +170,7 @@ export default function SettingsProfile() {
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="text-body-lg font-headline-sm text-on-surface truncate">
-                  {user?.displayName || form.user_name || 'Operator'}
+                  {form.user_name || user?.displayName || 'Operator'}
                 </span>
                 <span className="text-body-sm text-on-surface-variant truncate">
                   {user?.email || form.email || form.role}
