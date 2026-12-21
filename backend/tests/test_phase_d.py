@@ -5,6 +5,7 @@ from app import create_app
 from app.extensions import db
 from app.models import Plant, PredictionResult
 from app.services.prediction_service import PredictionServiceError, create_and_store_prediction
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 
 @pytest.fixture
@@ -18,15 +19,16 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
 
 
 @pytest.fixture
 def seed_plants(app):
     with app.app_context():
-        p1 = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12)
-        p2 = Plant(id="PLANT-500", name="Alpha 500kW", location="Sector 4", capacity_kw=500.0)
+        p1 = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12, owner_uid=TEST_UID)
+        p2 = Plant(id="PLANT-500", name="Alpha 500kW", location="Sector 4", capacity_kw=500.0, owner_uid=TEST_UID)
         db.session.add_all([p1, p2])
         db.session.commit()
 

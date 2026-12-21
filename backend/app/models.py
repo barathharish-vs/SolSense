@@ -16,6 +16,7 @@ class Plant(db.Model):
     latitude = db.Column(db.Numeric(9, 6), nullable=True)
     longitude = db.Column(db.Numeric(9, 6), nullable=True)
     capacity_kw = db.Column(db.Numeric(10, 2), nullable=False)
+    owner_uid = db.Column(db.String(128), nullable=True, index=True)
     installation_date = db.Column(db.Date, nullable=True)
     created_at = db.Column(db.DateTime, default=utc_now)
 
@@ -30,6 +31,7 @@ class Plant(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
+            'owner_uid': self.owner_uid,
             'name': self.name,
             'location': self.location,
             'latitude': float(self.latitude) if self.latitude is not None else None,
@@ -314,6 +316,7 @@ class UserSetting(db.Model):
     __tablename__ = 'user_settings'
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    firebase_uid = db.Column(db.String(128), nullable=True, unique=True, index=True)
     user_name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(150), nullable=False, unique=True)
     role = db.Column(db.String(100), nullable=False)
@@ -330,6 +333,7 @@ class UserSetting(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
+            'firebase_uid': self.firebase_uid,
             'user_name': self.user_name,
             'email': self.email,
             'role': self.role,

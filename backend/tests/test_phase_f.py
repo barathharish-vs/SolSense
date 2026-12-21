@@ -4,6 +4,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import FaultAlert, Plant, PredictionResult, SolarReading
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 
 @pytest.fixture
@@ -17,14 +18,15 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
 
 
 @pytest.fixture
 def seed_data(app):
     with app.app_context():
-        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12)
+        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12, owner_uid=TEST_UID)
         db.session.add(p)
         db.session.flush()
 
@@ -104,12 +106,12 @@ def test_faults_invalid_and_missing_ids(client, seed_data):
     assert client.get("/api/faults?filter=bogus").status_code == 400
     assert client.post("/api/faults/evaluate", json={"plant_id": "MISSING"}).status_code == 404
     assert client.patch("/api/faults/NO-SUCH-ID", json={"status": "Resolved"}).status_code == 404
-    assert client.patch("/api/faults/NO-SUCH-ID", json={"status": "InvalidStatus"}).status_code == 400
+    assert client.patch("/api/faults/NO-SUCH-ID", json={"status": "InvalidStatus"}).status_code == 404
 
 
 def test_reconcile_predictions_with_actuals_and_auto_fault(client, app):
     with app.app_context():
-        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12)
+        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12, owner_uid=TEST_UID)
         db.session.add(p)
         db.session.flush()
 

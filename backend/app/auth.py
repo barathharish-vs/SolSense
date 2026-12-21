@@ -54,3 +54,14 @@ def require_firebase_auth(fn):
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+def get_owned_plant(plant_id, uid):
+    """
+    Return the Plant matching (id=plant_id, owner_uid=uid), or None.
+    Legacy plants (owner_uid IS NULL) are never accessible via user-scoped calls.
+    """
+    if not plant_id or not uid:
+        return None
+    from app.models import Plant
+    return Plant.query.filter_by(id=plant_id, owner_uid=uid).first()

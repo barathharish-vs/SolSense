@@ -1,9 +1,15 @@
-"""Tests for Phase I: Settings persistence and FCM notification fallback."""
+"""Tests for Phase I & Firebase UID-based user isolation."""
 import pytest
 from app import create_app
 from app.extensions import db
 from app.models import UserSetting
 from app.services.notification_service import send_fault_notification
+
+
+FAKE_TOKENS = {
+    "tok-alice": {"uid": "uid-alice", "email": "alice@solsense.local", "name": "Alice"},
+    "tok-bob": {"uid": "uid-bob", "email": "bob@solsense.local", "name": "Bob"},
+}
 
 
 @pytest.fixture()
@@ -21,40 +27,84 @@ def client(app):
     return app.test_client()
 
 
-def test_settings_put_and_get_persistence(client, app):
-    payload = {
-        "user_name": "Aarav Sharma",
-        "email": "aarav@solsense.local",
-        "two_factor_enabled": False,
-        "critical_voltage_drop": 18.5,
-        "inverter_temp_alert": 70.0,
-        "email_alerts": True,
-        "sms_alerts": True,
-        "daily_report_summary": False,
-    }
-    res = client.put("/api/settings", json=payload)
-    assert res.status_code == 200
-    body = res.get_json()
-    assert body["data_source"] == "mysql_database"
-    assert body["settings"]["user_name"] == "Aarav Sharma"
-    assert body["settings"]["critical_voltage_drop"] == 18.5
+@pytest.fixture()
+def mock_firebase_auth(monkeypatch):
+    monkeypatch.setattr("app.auth.is_firebase_admin_configured", lambda: True)
 
-    res_get = client.get("/api/settings")
-    assert res_get.status_code == 200
+    def _fake_verify(token):
+        if token in FAKE_TOKENS:
+            return FAKE_TOKENS[token]
+        raise ValueError("Invalid token")
+
+    monkeypatch.setattr("app.auth._verify_bearer_token", _fake_verify)
+
+
+def test_settings_requires_auth(client):
+    assert client.get("/api/settings").status_code == 401
+    assert client.put("/api/settings", json={"user_name": "Anon"}).status_code == 401
+
+
+def test_settings_invalid_token_rejected(client, mock_firebase_auth):
+    res = client.get("/api/settings", headers={"Authorization": "Bearer bad-token"})
+    assert res.status_code == 401
+
+
+def test_two_user_firebase_uid_isolation(client, app, mock_firebase_auth):
+    alice_hdr = {"Authorization": "Bearer tok-alice"}
+    bob_hdr = {"Authorization": "Bearer tok-bob"}
+
+    # Alice saves her settings (attempting to spoof firebase_uid and email)
+    res_put_a = client.put(
+        "/api/settings",
+        headers=alice_hdr,
+        json={
+            "firebase_uid": "uid-bob",
+            "user_name": "Alice Updated",
+            "email": "spoofed@evil.com",
+            "critical_voltage_drop": 22.0,
+            "inverter_temp_alert": 72.0,
+            "sms_alerts": True,
+        },
+    )
+    assert res_put_a.status_code == 200
+    assert res_put_a.get_json()["settings"]["firebase_uid"] == "uid-alice"
+    assert res_put_a.get_json()["settings"]["email"] == "alice@solsense.local"
+
+    # Bob has NO row yet; must NOT fall back to Alice's record
+    res_get_b = client.get("/api/settings", headers=bob_hdr)
+    assert res_get_b.status_code == 200
+    body_b = res_get_b.get_json()
+    assert body_b["data_source"] == "default_user_settings"
+    assert body_b["profile"]["firebase_uid"] == "uid-bob"
+    assert body_b["profile"]["email"] == "bob@solsense.local"
+    assert body_b["thresholds"]["critical_voltage_drop"] == 15.0
+
+    # Bob saves his own settings
+    res_put_b = client.put(
+        "/api/settings",
+        headers=bob_hdr,
+        json={"user_name": "Bob Operator", "critical_voltage_drop": 10.0, "sms_alerts": False},
+    )
+    assert res_put_b.status_code == 200
+
+    # Alice's settings remain completely unchanged
+    res_get_a = client.get("/api/settings", headers=alice_hdr)
+    assert res_get_a.status_code == 200
+    body_a = res_get_a.get_json()
+    assert body_a["profile"]["name"] == "Alice Updated"
+    assert body_a["thresholds"]["critical_voltage_drop"] == 22.0
+    assert body_a["notifications"]["sms_alerts"] is True
+
     with app.app_context():
-        saved = UserSetting.query.filter_by(email="aarav@solsense.local").first()
-        assert saved is not None
-        assert float(saved.inverter_temp_alert) == 70.0
-        assert saved.sms_alerts is True
+        assert UserSetting.query.count() == 2
 
 
-def test_settings_validation_rejects_invalid_threshold(client, app):
-    with app.app_context():
-        db.session.add(UserSetting(
-            user_name="Test", email="test@solsense.local", role="Op", permissions="Read"
-        ))
-        db.session.commit()
-    res = client.put("/api/settings", json={"critical_voltage_drop": 150})
+def test_settings_validation_rejects_invalid_threshold(client, mock_firebase_auth):
+    res = client.put(
+        "/api/settings",
+        headers={"Authorization": "Bearer tok-alice"},
+        json={"critical_voltage_drop": 150},
+    )
     assert res.status_code == 400
 
 

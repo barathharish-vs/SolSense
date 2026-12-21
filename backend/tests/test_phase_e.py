@@ -7,6 +7,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import Plant, WeatherReading
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 
 @pytest.fixture
@@ -20,8 +21,9 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
 
 
 @pytest.fixture
@@ -34,9 +36,10 @@ def seed_plants(app):
             latitude=39.7404,
             longitude=-105.1774,
             capacity_kw=1.12,
+            owner_uid=TEST_UID,
         )
-        p2 = Plant(id="PLANT-B", name="Beta Array", location="28.6139, 77.2090", capacity_kw=250.0)
-        p3 = Plant(id="PLANT-NO-COORDS", name="No Coords", location="Building A", capacity_kw=100.0)
+        p2 = Plant(id="PLANT-B", name="Beta Array", location="28.6139, 77.2090", capacity_kw=250.0, owner_uid=TEST_UID)
+        p3 = Plant(id="PLANT-NO-COORDS", name="No Coords", location="Building A", capacity_kw=100.0, owner_uid=TEST_UID)
         db.session.add_all([p1, p2, p3])
         db.session.commit()
 

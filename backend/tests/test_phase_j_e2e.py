@@ -27,9 +27,9 @@ def client(app):
     return app.test_client()
 
 
-def test_full_end_to_end_solsense_pipeline(client, app):
+def test_full_end_to_end_solsense_pipeline(auth_client, client, app):
     # 1. Create plant
-    plant_res = client.post(
+    plant_res = auth_client.post(
         "/api/plants",
         json={
             "id": "E2E-PLANT-1",
@@ -47,7 +47,7 @@ def test_full_end_to_end_solsense_pipeline(client, app):
         "measured_on,ac_power__423,dc_power__422,poa_irradiance__421,module_temp_1__429\n"
         "2026-06-15 12:00:00,2000.0,2100.0,800.0,45.0\n"
     )
-    ingest_res = client.post(
+    ingest_res = auth_client.post(
         "/api/ingest/csv",
         data={
             "plant_id": "E2E-PLANT-1",
@@ -72,7 +72,7 @@ def test_full_end_to_end_solsense_pipeline(client, app):
         assert readings[0].energy_generated is None
 
     # 3. Run ML prediction at the exact same timestamp
-    pred_res = client.post(
+    pred_res = auth_client.post(
         "/api/predict",
         json={
             "plant_id": "E2E-PLANT-1",
@@ -84,13 +84,13 @@ def test_full_end_to_end_solsense_pipeline(client, app):
     assert pred_res.status_code in (200, 201), pred_res.get_data(as_text=True)
 
     # 4. Evaluate faults (triggers prediction-to-actual reconciliation first)
-    eval_res_1 = client.post("/api/faults/evaluate", json={"plant_id": "E2E-PLANT-1"})
+    eval_res_1 = auth_client.post("/api/faults/evaluate", json={"plant_id": "E2E-PLANT-1"})
     assert eval_res_1.status_code == 200
     eval_body_1 = eval_res_1.get_json()
     assert eval_body_1["status"] == "success"
 
     # Second run must prevent duplicate alerts
-    eval_res_2 = client.post("/api/faults/evaluate", json={"plant_id": "E2E-PLANT-1"})
+    eval_res_2 = auth_client.post("/api/faults/evaluate", json={"plant_id": "E2E-PLANT-1"})
     assert eval_res_2.status_code == 200
 
     with app.app_context():
@@ -102,7 +102,7 @@ def test_full_end_to_end_solsense_pipeline(client, app):
         assert len(alerts) <= 1
 
     # 5. Analytics report + CSV export
-    ana_res = client.get("/api/analytics?plant_id=E2E-PLANT-1&period=daily")
+    ana_res = auth_client.get("/api/analytics?plant_id=E2E-PLANT-1&period=daily")
     assert ana_res.status_code == 200
     ana = ana_res.get_json()
     assert ana["data_source"] == "mysql_database"
@@ -111,13 +111,13 @@ def test_full_end_to_end_solsense_pipeline(client, app):
     assert ana["generation"]["total_energy_kwh"] is None
     assert ana["prediction_performance"]["evaluated_count"] == 1
 
-    csv_res = client.get("/api/analytics/export/csv?plant_id=E2E-PLANT-1&period=daily")
+    csv_res = auth_client.get("/api/analytics/export/csv?plant_id=E2E-PLANT-1&period=daily")
     assert csv_res.status_code == 200
     assert "text/csv" in csv_res.content_type
     assert "E2E-PLANT-1" in csv_res.get_data(as_text=True)
 
     # 6. Dashboard & Solar Performance endpoints
-    dash_res = client.get("/api/dashboard?plant_id=E2E-PLANT-1")
+    dash_res = auth_client.get("/api/dashboard?plant_id=E2E-PLANT-1")
     assert dash_res.status_code == 200
     dash = dash_res.get_json()
     assert dash["data_source"] == "mysql_database"
@@ -125,31 +125,13 @@ def test_full_end_to_end_solsense_pipeline(client, app):
     assert dash["plant_id"] == "E2E-PLANT-1"
     assert dash["telemetry_table"] == []
 
-    solar_res = client.get("/api/solar?plant_id=E2E-PLANT-1&start_date=2026-06-15&end_date=2026-06-15")
+    solar_res = auth_client.get("/api/solar?plant_id=E2E-PLANT-1&start_date=2026-06-15&end_date=2026-06-15")
     assert solar_res.status_code == 200
     solar = solar_res.get_json()
     assert solar["data_source"] == "mysql_database"
     assert len(solar["readings"]) == 1
     assert solar["strings"] == []
 
-    # 7. Settings PUT / fresh GET persistence
-    put_res = client.put(
-        "/api/settings",
-        json={
-            "user_name": "E2E Operator",
-            "email": "e2e@solsense.local",
-            "critical_voltage_drop": 20.0,
-            "inverter_temp_alert": 68.0,
-            "email_alerts": True,
-            "sms_alerts": False,
-            "daily_report_summary": True,
-        },
-    )
-    assert put_res.status_code == 200
-
-    get_res = client.get("/api/settings")
-    assert get_res.status_code == 200
-    sett = get_res.get_json()
-    assert sett["data_source"] == "mysql_database"
-    assert sett["profile"]["name"] == "E2E Operator"
-    assert sett["thresholds"]["critical_voltage_drop"] == 20.0
+    # 7. Protected Settings endpoint rejects unauthenticated requests
+    assert client.get("/api/settings").status_code == 401
+    assert client.put("/api/settings", json={"user_name": "Anon"}).status_code == 401

@@ -4,6 +4,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import FaultAlert, Plant, PredictionResult, SolarReading
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 
 @pytest.fixture
@@ -17,14 +18,15 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
 
 
 @pytest.fixture
 def seed_analytics(app):
     with app.app_context():
-        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12)
+        p = Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12, owner_uid=TEST_UID)
         db.session.add(p)
         db.session.flush()
 
@@ -90,11 +92,13 @@ def test_analytics_date_filter_and_csv_export(client, seed_analytics):
     assert "SolSense Analytics Report" in csv_res.get_data(as_text=True)
 
 
-def test_analytics_empty_and_errors(client):
+def test_analytics_empty_and_errors(client, app):
     empty = client.get("/api/analytics")
-    assert empty.status_code == 200
-    assert empty.get_json()["generation"]["reading_count"] == 0
-    assert empty.get_json()["prediction_performance"]["mae_kw"] is None
+    assert empty.status_code == 404
+
+    with app.app_context():
+        db.session.add(Plant(id="PVDAQ-10", name="NREL CIS -1", location="Golden, CO", capacity_kw=1.12, owner_uid=TEST_UID))
+        db.session.commit()
 
     assert client.get("/api/analytics?period=invalid").status_code == 400
     assert client.get("/api/analytics?plant_id=NO_SUCH").status_code == 404

@@ -1,6 +1,7 @@
 """Routes for unified solar data ingestion across all four sources."""
 import json
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
+from app.auth import get_owned_plant, require_firebase_auth
 from app.adapters import CsvExcelAdapter, SimulationAdapter, Esp32Adapter, CollegeInverterAdapter
 from app.services.device_service import authenticate_device, DeviceServiceError
 from app.services.ingestion_service import ingest_solar_reading, IngestionError
@@ -9,9 +10,15 @@ ingestion_bp = Blueprint('ingestion', __name__)
 
 
 @ingestion_bp.route('/ingest/solar', methods=['POST'])
+@require_firebase_auth
 def ingest_canonical():
-    """Common canonical ingestion endpoint."""
+    """Common canonical ingestion endpoint (user-authenticated)."""
+    uid = g.firebase_user['uid']
     payload = request.get_json() or {}
+    plant_id = payload.get('plant_id')
+    if not get_owned_plant(plant_id, uid):
+        return jsonify({'status': 'error', 'message': 'Plant not found'}), 404
+
     mode = request.args.get('mode', 'live')
     try:
         reading = ingest_solar_reading(payload, mode=mode)
@@ -21,14 +28,19 @@ def ingest_canonical():
 
 
 @ingestion_bp.route('/ingest/csv', methods=['POST'])
+@require_firebase_auth
 def ingest_csv():
-    """Historical CSV/Excel upload endpoint."""
+    """Historical CSV/Excel upload endpoint (user-authenticated)."""
+    uid = g.firebase_user['uid']
     plant_id = request.form.get('plant_id')
     mapping_raw = request.form.get('column_mapping')
     file = request.files.get('file')
 
     if not plant_id or not mapping_raw or not file:
         return jsonify({'status': 'error', 'message': 'plant_id, column_mapping, and file are required'}), 400
+
+    if not get_owned_plant(plant_id, uid):
+        return jsonify({'status': 'error', 'message': 'Plant not found'}), 404
 
     try:
         column_mapping = json.loads(mapping_raw)
@@ -58,12 +70,16 @@ def ingest_csv():
 
 
 @ingestion_bp.route('/ingest/simulate', methods=['POST'])
+@require_firebase_auth
 def ingest_simulation():
-    """Controlled Python simulation ingestion endpoint."""
+    """Controlled Python simulation ingestion endpoint (user-authenticated)."""
+    uid = g.firebase_user['uid']
     data = request.get_json() or {}
     plant_id = data.get('plant_id')
     if not plant_id:
         return jsonify({'status': 'error', 'message': "Missing required field 'plant_id'"}), 400
+    if not get_owned_plant(plant_id, uid):
+        return jsonify({'status': 'error', 'message': 'Plant not found'}), 404
 
     adapter = SimulationAdapter()
     try:
@@ -75,7 +91,7 @@ def ingest_simulation():
 
 @ingestion_bp.route('/ingest/esp32', methods=['POST'])
 def ingest_esp32():
-    """Authenticated ESP32 sensor ingestion endpoint (future hardware)."""
+    """Authenticated ESP32 sensor ingestion endpoint (preserves device API-key auth)."""
     device_id = request.headers.get('X-Device-Id')
     api_key = request.headers.get('X-Device-Key')
     try:
@@ -95,13 +111,17 @@ def ingest_esp32():
 
 
 @ingestion_bp.route('/ingest/inverter', methods=['POST'])
+@require_firebase_auth
 def ingest_inverter():
-    """College solar inverter ingestion contract endpoint (future authorized access)."""
+    """College solar inverter ingestion contract endpoint (user-authenticated)."""
+    uid = g.firebase_user['uid']
     data = request.get_json() or {}
     plant_id = data.get('plant_id')
     raw_data = data.get('payload')
     if not plant_id or not isinstance(raw_data, dict):
         return jsonify({'status': 'error', 'message': "Missing 'plant_id' or 'payload' object"}), 400
+    if not get_owned_plant(plant_id, uid):
+        return jsonify({'status': 'error', 'message': 'Plant not found'}), 404
 
     adapter = CollegeInverterAdapter(field_mapping=data.get('field_mapping'))
     try:

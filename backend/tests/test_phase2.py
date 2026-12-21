@@ -6,6 +6,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import Plant, SolarDataSource, SolarDevice, SolarReading, SolarStringReading
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 
 @pytest.fixture
@@ -19,14 +20,15 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
 
 
 @pytest.fixture
 def seed_plant(app):
     with app.app_context():
-        p = Plant(id='plant_alpha', name='Alpha Array', location='Sector 4', capacity_kw=500.0)
+        p = Plant(id='plant_alpha', name='Alpha Array', location='Sector 4', capacity_kw=500.0, owner_uid=TEST_UID)
         db.session.add(p)
         db.session.commit()
     return 'plant_alpha'
@@ -278,7 +280,7 @@ def test_pvdaq_watt_to_kw_scaling_and_nighttime_negative_warning(client, app, se
 
 def test_dashboard_pvdaq10_default_plant_hourly_aggregation_and_missing_predictions(client, app):
     with app.app_context():
-        p = Plant(id='PVDAQ-10', name='NREL CIS -1', location='Golden, CO', capacity_kw=1.12)
+        p = Plant(id='PVDAQ-10', name='NREL CIS -1', location='Golden, CO', capacity_kw=1.12, owner_uid=TEST_UID)
         db.session.add(p)
         db.session.flush()
         # Two readings in hour 12, one reading in hour 13, no PredictionResult, no SolarStringReading

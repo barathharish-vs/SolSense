@@ -3,6 +3,7 @@ from datetime import datetime, date
 from app import create_app
 from app.extensions import db
 from app.models import Plant, WeatherReading, SolarReading, PredictionResult, FaultAlert, UserSetting
+from conftest import AuthenticatedClient, TEST_UID, enable_test_firebase_auth
 
 @pytest.fixture
 def app():
@@ -15,8 +16,15 @@ def app():
         db.drop_all()
 
 @pytest.fixture
-def client(app):
-    return app.test_client()
+def client(app, monkeypatch):
+    enable_test_firebase_auth(monkeypatch)
+    return AuthenticatedClient(app.test_client())
+
+@pytest.fixture
+def seed_owned_plant(app):
+    with app.app_context():
+        db.session.add(Plant(id='alpha', name='Alpha Plant', location='Sector 4', capacity_kw=500.0, owner_uid=TEST_UID))
+        db.session.commit()
 
 # --- 1. Base Endpoint Tests ---
 def test_health_check(client):
@@ -26,40 +34,40 @@ def test_health_check(client):
     assert data['status'] == 'healthy'
     assert 'database_status' in data
 
-def test_dashboard_fallback(client):
+def test_dashboard_fallback(client, seed_owned_plant):
     response = client.get('/api/dashboard')
     assert response.status_code == 200
     data = response.get_json()
     assert data['status'] == 'success'
     assert 'summary_metrics' in data
 
-def test_weather_endpoint(client):
+def test_weather_endpoint(client, seed_owned_plant):
     response = client.get('/api/weather')
     assert response.status_code == 200
     data = response.get_json()
     assert data['status'] == 'success'
     assert 'current' in data
 
-def test_solar_endpoint(client):
+def test_solar_endpoint(client, seed_owned_plant):
     response = client.get('/api/solar')
     assert response.status_code == 200
     data = response.get_json()
     assert 'summary' in data
 
-def test_faults_endpoint(client):
+def test_faults_endpoint(client, seed_owned_plant):
     response = client.get('/api/faults')
     assert response.status_code == 200
     assert 'anomalies' in response.get_json()
 
-def test_analytics_endpoint(client):
+def test_analytics_endpoint(client, seed_owned_plant):
     response = client.get('/api/analytics?period=monthly')
     assert response.status_code == 200
     assert response.get_json()['period'] == 'monthly'
 
-def test_settings_endpoint(client):
-    response = client.get('/api/settings')
-    assert response.status_code == 200
-    assert 'profile' in response.get_json()
+def test_settings_endpoint(app):
+    raw = app.test_client()
+    response = raw.get('/api/settings')
+    assert response.status_code == 401
 
 # --- 2. Database Model & CRUD Tests ---
 def test_plant_crud(app, client):
@@ -170,7 +178,7 @@ def test_relational_cascading_and_readings(app):
 def test_database_integration_dashboard_route(client, app):
     with app.app_context():
         # Seed record
-        plant = Plant(id='alpha', name='Plant Alpha DB', location='Sector 4', capacity_kw=500.0)
+        plant = Plant(id='alpha', name='Plant Alpha DB', location='Sector 4', capacity_kw=500.0, owner_uid=TEST_UID)
         reading = SolarReading(
             plant_id='alpha',
             timestamp=datetime(2024, 10, 24, 12, 0),
