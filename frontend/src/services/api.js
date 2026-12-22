@@ -7,7 +7,7 @@
 
 import { auth } from '../config/firebase';
 
-const API_BASE_URL = 'http://127.0.0.1:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000/api';
 
 // Toggle DEMO MODE vs Real Backend Mode (preserved for compatibility)
 export const USE_DEMO_MODE = true;
