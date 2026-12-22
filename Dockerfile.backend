@@ -1,0 +1,16 @@
+FROM python:3.13-slim
+
+WORKDIR /app
+
+# Install backend dependencies
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+
+# Copy backend and sibling ml package
+COPY backend /app/backend
+COPY ml /app/ml
+
+ENV PYTHONPATH=/app:/app/backend
+WORKDIR /app/backend
+
+CMD ["sh", "-c", "gunicorn run:app --bind 0.0.0.0:${PORT:-5000} --timeout 120"]
